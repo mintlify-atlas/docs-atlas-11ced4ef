@@ -1,0 +1,257 @@
+---
+title: "Sources"
+description: "DQL source syntax for the FROM command — tags, folders, files, links, and how to combine them."
+---
+
+A **source** identifies a set of files or tasks for Dataview to operate on. Sources are used primarily in the [`FROM` data command](/queries/data-commands#from) and in JavaScript API query methods.
+
+Dataview indexes sources internally, so source lookups are fast regardless of vault size.
+
+---
+
+## Tag sources
+
+Select all files that have a specific tag (including all subtags):
+
+```dataview
+LIST
+FROM #homework
+```
+
+```dataview
+TABLE status, due
+FROM #projects
+```
+
+Subtags are included automatically. `FROM #projects` matches files tagged `#projects`, `#projects/active`, `#projects/archived`, and so on.
+
+<Tip>
+  Tag sources are case-insensitive in Obsidian: `#Projects` and `#projects` match the same files.
+</Tip>
+
+---
+
+## Folder sources
+
+Select all files inside a folder and its subfolders by specifying the full vault path in double quotes:
+
+```dataview
+LIST
+FROM "Books"
+```
+
+```dataview
+TABLE file.ctime AS "Created", status
+FROM "Projects/Brainstorming"
+```
+
+Important details:
+
+- The path is the **full vault path**, not just the folder name. If your folder is at `Work/Projects`, use `FROM "Work/Projects"`.
+- Trailing slashes are **not supported**. `FROM "Books/"` will not work; use `FROM "Books"`.
+- All subfolders are included. `FROM "Books"` also matches files in `Books/Fiction`, `Books/Nonfiction`, etc.
+
+---
+
+## File sources
+
+Select a single specific file by specifying its full vault path:
+
+```dataview
+LIST WITHOUT ID next-in-line
+FROM "30 Hobbies/Games/Dashboard"
+```
+
+If you have both a file and a folder at the same path, Dataview prefers the folder. Force Dataview to read from the file by including the file extension:
+
+```dataview
+LIST WITHOUT ID next-in-line
+FROM "30 Hobbies/Games/Dashboard.md"
+```
+
+---
+
+## Link sources
+
+Select pages based on their link relationships.
+
+### Incoming links — pages that link to a file
+
+`FROM [[note]]` returns all pages that contain a link to `[[note]]`:
+
+```dataview
+LIST
+FROM [[Dashboard]]
+```
+
+To implicitly reference the **current file**, use `[[#]]` or `[[]]`:
+
+```dataview
+LIST
+FROM [[]]
+```
+
+This returns every page in your vault that links to the current note — useful for "backlinks" dashboards embedded in the note itself.
+
+### Outgoing links — pages that a file links to
+
+`FROM outgoing([[note]])` returns all pages that `[[note]]` links out to:
+
+```dataview
+LIST
+FROM outgoing([[Dashboard]])
+```
+
+```dataview
+TABLE status, priority
+FROM outgoing([[Project Index]])
+```
+
+<Note>
+  `[[note]]` without `outgoing()` means *pages linking to this note* (incoming/backlinks). `outgoing([[note]])` means *pages this note links to* (outgoing links). These are opposite directions.
+</Note>
+
+---
+
+## Combining sources
+
+You can combine multiple sources using `AND`, `OR`, and `-` (negation) to express more complex selections.
+
+### AND — intersection
+
+`AND` returns only pages that match **both** conditions:
+
+```dataview
+LIST
+FROM #projects AND "Work"
+```
+
+Pages tagged `#projects` that are also inside the `Work` folder.
+
+```dataview
+TABLE status
+FROM #assignment AND "30 School"
+```
+
+### OR — union
+
+`OR` returns pages that match **either** condition:
+
+```dataview
+LIST
+FROM #status/open OR #status/wip
+```
+
+```dataview
+LIST
+FROM [[Food]] OR [[Exercise]]
+```
+
+Pages that link to `[[Food]]` or `[[Exercise]]` (or both).
+
+### `-` — negation
+
+Prefix any source with `-` to exclude it:
+
+```dataview
+LIST
+FROM #tag AND -"archive"
+```
+
+Files tagged `#tag` that are **not** inside the `archive` folder.
+
+```dataview
+LIST
+FROM #food AND -#food/fastfood
+```
+
+Files tagged `#food` but not `#food/fastfood`.
+
+### Parentheses for grouping
+
+Use parentheses when combining multiple operators to make precedence explicit:
+
+```dataview
+LIST
+FROM #tag AND ("folder" OR #other-tag)
+```
+
+```dataview
+LIST
+FROM (#tag1 OR #tag2) AND (#tag3 OR #tag4)
+```
+
+Without parentheses, `AND` and `OR` follow left-to-right evaluation. For complex expressions, always use parentheses to ensure the intended grouping.
+
+### A complex combined source
+
+```dataview
+LIST
+FROM (#assignment AND "30 School") OR ("30 School/32 Homeworks" AND outgoing([[School Dashboard]]))
+```
+
+This returns pages that are either:
+- Tagged `#assignment` and in the `30 School` folder, **or**
+- In the `30 School/32 Homeworks` folder and linked from `[[School Dashboard]]`.
+
+---
+
+## Source reference
+
+<AccordionGroup>
+  <Accordion title="Tag source: FROM #tag">
+    Matches all files with the given tag or any subtag.
+
+    ```dataview
+    LIST
+    FROM #project/active
+    ```
+
+    Also matches `#project/active/q1`, `#project/active/personal`, etc.
+  </Accordion>
+  <Accordion title="Folder source: FROM &quot;path&quot;">
+    Matches all files in the given folder and its subfolders. Use the full vault path. No trailing slash.
+
+    ```dataview
+    TABLE file.ctime
+    FROM "Daily Notes/2024"
+    ```
+  </Accordion>
+  <Accordion title="File source: FROM &quot;path/to/file&quot;">
+    Matches a single file. Include the `.md` extension if Dataview would otherwise prefer a folder with the same path.
+
+    ```dataview
+    LIST WITHOUT ID status
+    FROM "References/Index.md"
+    ```
+  </Accordion>
+  <Accordion title="Incoming link source: FROM [[note]]">
+    Matches all pages that contain a link to `[[note]]`. Use `[[]]` or `[[#]]` to reference the current file.
+
+    ```dataview
+    TABLE file.mtime AS "Last modified"
+    FROM [[Project Overview]]
+    ```
+  </Accordion>
+  <Accordion title="Outgoing link source: FROM outgoing([[note]])">
+    Matches all pages that `[[note]]` links to.
+
+    ```dataview
+    TABLE status
+    FROM outgoing([[Reading List]])
+    ```
+  </Accordion>
+  <Accordion title="No FROM — all files in vault">
+    Omitting `FROM` starts the query from every file in your vault. Useful for global queries, but can be slow in large vaults.
+
+    ```dataview
+    TABLE file.ctime AS "Created"
+    SORT file.ctime DESC
+    LIMIT 10
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Warning>
+  Querying the entire vault without `FROM` can be slow or cause Obsidian to freeze temporarily in very large vaults. Add a `FROM` clause to restrict the initial set whenever possible.
+</Warning>

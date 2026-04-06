@@ -1,0 +1,657 @@
+---
+title: "Code reference"
+description: "Complete reference for every method on the dv object available inside dataviewjs code blocks."
+---
+
+Inside a `dataviewjs` block, the `dv` variable (also available as `dataview`) provides the complete DataviewJS API. Asynchronous methods are marked with **⌛** and must be `await`-ed.
+
+````markdown
+```dataviewjs
+// dv is automatically available here
+dv.list(dv.pages("#project").file.name)
+```
+````
+
+---
+
+## Pages
+
+Methods for querying vault pages by tag, folder, or link.
+
+<AccordionGroup>
+  <Accordion title="dv.pages(source?)">
+    Return a [`DataArray`](/api/data-array) of page objects matching the given source string. Each page object contains all frontmatter fields plus the special `file` property. If `source` is omitted, all pages in the vault are returned.
+
+    **Signature:** `dv.pages(source?: string): DataArray<Record<string, any>>`
+
+    <ParamField path="source" type="string">
+      A Dataview source expression: a tag (`"#books"`), a folder (`'"projects"'` — note the inner double-quotes), a link (`"[[Index]]"`), or boolean combinations (`"#yes or -#no"`).
+    </ParamField>
+
+    <ResponseField name="return" type="DataArray<Record<string, any>>">
+      A DataArray of page objects. Each object has frontmatter fields as properties, plus `file.*` metadata.
+    </ResponseField>
+
+    ```javascript
+    dv.pages()                       // all pages in the vault
+    dv.pages("#books")               // pages tagged #books
+    dv.pages('"projects"')           // pages inside the "projects" folder
+    dv.pages("#yes or -#no")         // pages with #yes OR without #no
+    dv.pages('"folder" or #tag')     // pages in folder OR with #tag
+    ```
+
+    <Warning>
+      Folder paths must be wrapped in double-quotes inside the string: `dv.pages('"projects"')`, not `dv.pages("projects")`.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="dv.page(path)">
+    Return the page object for a single file, identified by path or Obsidian link. Returns `undefined` if the file does not exist. Automatically resolves relative paths and fills in the `.md` extension if omitted.
+
+    **Signature:** `dv.page(path: string | Link): Record<string, any> | undefined`
+
+    <ParamField path="path" type="string | Link" required>
+      A vault-relative file path or a Dataview `Link` object.
+    </ParamField>
+
+    ```javascript
+    dv.page("Index")                     // page object for /Index.md
+    dv.page("books/The Raisin.md")       // page object for /books/The Raisin.md
+    dv.page(dv.fileLink("Index"))        // same, using a Link object
+    ```
+  </Accordion>
+
+  <Accordion title="dv.pagePaths(source?)">
+    Like `dv.pages()`, but returns a `DataArray<string>` of file paths rather than full page objects. Useful when you only need the paths.
+
+    **Signature:** `dv.pagePaths(source?: string): DataArray<string>`
+
+    ```javascript
+    dv.pagePaths("#books")               // DataArray of paths of all #books pages
+    dv.pagePaths('"projects"')           // DataArray of paths inside "projects"
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Rendering
+
+Methods that output content into the Obsidian note.
+
+<AccordionGroup>
+  <Accordion title="dv.table(headers, rows)">
+    Render a table with the given column headers and 2D array of row data.
+
+    **Signature:** `dv.table(headers: string[], rows: any[][] | DataArray<any>): void`
+
+    <ParamField path="headers" type="string[]" required>
+      Array of column header strings.
+    </ParamField>
+    <ParamField path="rows" type="any[][] | DataArray<any>" required>
+      A 2D array (or DataArray) of row data. Each row is an array of cell values. Array-valued cells are rendered as bullet lists.
+    </ParamField>
+
+    ```javascript
+    // Simple hardcoded table
+    dv.table(
+      ["Col1", "Col2", "Col3"],
+      [
+        ["Row1", "A", "B"],
+        ["Row2", ["bullet1", "bullet2"], "C"],
+      ]
+    );
+
+    // Table from query results
+    dv.table(
+      ["File", "Genre", "Rating"],
+      dv.pages("#book")
+        .sort(b => b.rating, "desc")
+        .map(b => [b.file.link, b.genre, b.rating])
+    );
+    ```
+  </Accordion>
+
+  <Accordion title="dv.list(elements)">
+    Render a bulleted list. Accepts plain JavaScript arrays and `DataArray` values.
+
+    **Signature:** `dv.list(elements: any[] | DataArray<any>): void`
+
+    <ParamField path="elements" type="any[] | DataArray<any>" required>
+      The values to render as list items.
+    </ParamField>
+
+    ```javascript
+    dv.list([1, 2, 3])
+    dv.list(dv.pages().file.name)
+    dv.list(dv.pages().file.link)
+    dv.list(dv.pages("#book").where(p => p.rating > 7))
+    ```
+  </Accordion>
+
+  <Accordion title="dv.taskList(tasks, groupByFile?)">
+    Render a list of `Task` objects (as obtained from `page.file.tasks`). By default, tasks are grouped by their origin file. Pass `false` as the second argument to render all tasks in a single flat list.
+
+    **Signature:** `dv.taskList(tasks: Grouping<Task>, groupByFile?: boolean): void`
+
+    <ParamField path="tasks" type="Grouping<Task>" required>
+      A DataArray of task objects, typically from `dv.pages(...).file.tasks`.
+    </ParamField>
+    <ParamField path="groupByFile" type="boolean" default="true">
+      When `true` (default), tasks are grouped by the file they come from. Pass `false` for a flat list.
+    </ParamField>
+
+    ```javascript
+    // All tasks from #project pages, grouped by file (default)
+    dv.taskList(dv.pages("#project").file.tasks)
+
+    // Only uncompleted tasks
+    dv.taskList(
+      dv.pages("#project").file.tasks.where(t => !t.completed)
+    )
+
+    // All tasks in a flat list
+    dv.taskList(dv.pages("#project").file.tasks, false)
+
+    // Tasks containing a specific tag
+    dv.taskList(
+      dv.pages("#project").file.tasks.where(t => t.text.includes("#urgent"))
+    )
+    ```
+  </Accordion>
+
+  <Accordion title="dv.header(level, text)">
+    Render an HTML heading element (`h1`–`h6`).
+
+    **Signature:** `dv.header(level: number, text: any): HTMLHeadingElement`
+
+    <ParamField path="level" type="number" required>
+      Heading level, 1 through 6.
+    </ParamField>
+    <ParamField path="text" type="any" required>
+      The heading text. Dataview renders this as a Dataview value (links are clickable, dates are formatted, etc.).
+    </ParamField>
+
+    ```javascript
+    dv.header(1, "Vault summary");
+    dv.header(3, dv.current().file.name);
+    ```
+  </Accordion>
+
+  <Accordion title="dv.paragraph(text)">
+    Render text inside an HTML `<p>` element, with spacing above and below.
+
+    **Signature:** `dv.paragraph(text: any): HTMLParagraphElement`
+
+    ```javascript
+    dv.paragraph("This is a paragraph.");
+    dv.paragraph(`Total books: ${dv.pages("#book").length}`);
+    ```
+  </Accordion>
+
+  <Accordion title="dv.span(text)">
+    Render text inside an HTML `<span>` element. Unlike `dv.paragraph()`, there is no extra spacing above or below.
+
+    **Signature:** `dv.span(text: any): HTMLSpanElement`
+
+    ```javascript
+    dv.span("Inline text with no extra padding.");
+    ```
+  </Accordion>
+
+  <Accordion title="dv.el(element, text, options?)">
+    Render arbitrary text inside any HTML element. Supports custom CSS classes and HTML attributes.
+
+    **Signature:** `dv.el<K extends keyof HTMLElementTagNameMap>(el: K, text: any, options?: DomElementInfo & { container?: HTMLElement }): HTMLElement`
+
+    <ParamField path="el" type="string" required>
+      Any valid HTML tag name (`"b"`, `"div"`, `"code"`, `"blockquote"`, etc.).
+    </ParamField>
+    <ParamField path="text" type="any" required>
+      Content to place inside the element.
+    </ParamField>
+    <ParamField path="options" type="object">
+      Optional object with:
+      - `cls` — CSS class string to add to the element
+      - `attr` — object of HTML attributes (e.g. `{ alt: "description" }`)
+      - `container` — override the render target container
+    </ParamField>
+
+    ```javascript
+    dv.el("b", "Bold text");
+    dv.el("code", "console.log('hello')");
+    dv.el("blockquote", "A quoted passage.");
+
+    // With options
+    dv.el("b", "Styled text", { cls: "dataview highlight", attr: { title: "tooltip" } });
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Markdown rendering
+
+These methods return plain Markdown strings instead of rendering directly. Useful for processing or storing the output.
+
+<AccordionGroup>
+  <Accordion title="dv.markdownTable(headers, values)">
+    Equivalent to `dv.table()` but returns a plain Markdown string.
+
+    ```javascript
+    const md = dv.markdownTable(
+      ["File", "Rating"],
+      dv.pages("#book").sort(b => b.rating).map(b => [b.file.link, b.rating])
+    );
+    dv.paragraph(md);
+    ```
+  </Accordion>
+
+  <Accordion title="dv.markdownList(values)">
+    Equivalent to `dv.list()` but returns a plain Markdown string.
+
+    ```javascript
+    const md = dv.markdownList(dv.pages("#book").file.name);
+    dv.paragraph(md);
+    ```
+  </Accordion>
+
+  <Accordion title="dv.markdownTaskList(tasks)">
+    Equivalent to `dv.taskList()` but returns a plain Markdown string.
+
+    ```javascript
+    const md = dv.markdownTaskList(dv.pages("#project").file.tasks);
+    dv.paragraph(md);
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Utility
+
+<AccordionGroup>
+  <Accordion title="dv.array(value)">
+    Convert any value or plain array into a Dataview [`DataArray`](/api/data-array). If the value is already a `DataArray`, it is returned unchanged.
+
+    **Signature:** `dv.array(value: unknown): DataArray<any>`
+
+    ```javascript
+    dv.array([1, 2, 3])                 // DataArray [1, 2, 3]
+    dv.array(42)                        // DataArray [42]
+    dv.array(dv.pages("#book"))         // returned unchanged
+    ```
+  </Accordion>
+
+  <Accordion title="dv.isArray(value)">
+    Return `true` if `value` is a plain JavaScript array **or** a Dataview `DataArray`.
+
+    **Signature:** `dv.isArray(value: unknown): boolean`
+
+    ```javascript
+    dv.isArray([1, 2, 3])               // true
+    dv.isArray(dv.array([1, 2, 3]))     // true
+    dv.isArray({ x: 1 })               // false
+    ```
+  </Accordion>
+
+  <Accordion title="dv.isDataArray(value)">
+    Return `true` only if `value` is a Dataview `DataArray`. Returns `false` for plain JavaScript arrays.
+
+    **Signature:** `dv.isDataArray(value: unknown): boolean`
+
+    ```javascript
+    dv.isDataArray(dv.pages())          // true
+    dv.isDataArray([1, 2, 3])          // false
+    ```
+  </Accordion>
+
+  <Accordion title="dv.current()">
+    Return the page object for the note where the `dataviewjs` block is embedded. Equivalent to `dv.page(dv.currentFilePath)`.
+
+    **Signature:** `dv.current(): Record<string, any> | undefined`
+
+    ```javascript
+    const status = dv.current().status;
+    dv.paragraph(`This note's status is: ${status}`);
+    ```
+  </Accordion>
+
+  <Accordion title="dv.fileLink(path, embed?, display?)">
+    Create a Dataview `Link` object pointing to a file. Links render as Obsidian wikilinks.
+
+    **Signature:** `dv.fileLink(path: string, embed?: boolean, display?: string): Link`
+
+    <ParamField path="path" type="string" required>
+      Vault-relative path to the file (extension optional).
+    </ParamField>
+    <ParamField path="embed" type="boolean" default="false">
+      If `true`, the link is an embed (`![[...]]`).
+    </ParamField>
+    <ParamField path="display" type="string">
+      Display text for the link. Renders as `[[path|display]]`.
+    </ParamField>
+
+    ```javascript
+    dv.fileLink("2024-01-08")                     // [[2024-01-08]]
+    dv.fileLink("book/Dune", true)                // ![[book/Dune]]
+    dv.fileLink("Index", false, "Home")           // [[Index|Home]]
+    ```
+  </Accordion>
+
+  <Accordion title="dv.sectionLink(path, section, embed?, display?)">
+    Create a Dataview `Link` pointing to a specific heading within a file.
+
+    **Signature:** `dv.sectionLink(path: string, section: string, embed?: boolean, display?: string): Link`
+
+    ```javascript
+    dv.sectionLink("Index", "Books")                    // [[Index#Books]]
+    dv.sectionLink("Index", "Books", false, "My Books") // [[Index#Books|My Books]]
+    ```
+  </Accordion>
+
+  <Accordion title="dv.blockLink(path, blockId, embed?, display?)">
+    Create a Dataview `Link` pointing to a specific block ID within a file.
+
+    **Signature:** `dv.blockLink(path: string, blockId: string, embed?: boolean, display?: string): Link`
+
+    ```javascript
+    dv.blockLink("Notes", "12gdhjg3")              // [[Notes#^12gdhjg3]]
+    dv.blockLink("Notes", "12gdhjg3", true)        // ![[Notes#^12gdhjg3]]
+    ```
+  </Accordion>
+
+  <Accordion title="dv.date(text)">
+    Parse a string, link, or `DateTime` object into a Luxon `DateTime`. Returns `null` if parsing fails.
+
+    **Signature:** `dv.date(pathlike: string | Link | DateTime): DateTime | null`
+
+    ```javascript
+    dv.date("2024-01-08")               // DateTime for January 8, 2024
+    dv.date(dv.fileLink("2024-01-08"))  // DateTime from a daily-note link
+    ```
+  </Accordion>
+
+  <Accordion title="dv.duration(text)">
+    Parse a string or Luxon `Duration` into a Luxon `Duration`. Uses the same parsing rules as Dataview duration metadata.
+
+    **Signature:** `dv.duration(text: string | Duration): Duration | null`
+
+    ```javascript
+    dv.duration("8 minutes")
+    dv.duration("9 hours, 2 minutes, 3 seconds")
+    ```
+  </Accordion>
+
+  <Accordion title="dv.compare(a, b)">
+    Compare two values using Dataview's default comparison rules. Returns a negative number if `a < b`, `0` if equal, and a positive number if `a > b`.
+
+    **Signature:** `dv.compare(a: any, b: any): number`
+
+    ```javascript
+    dv.compare(1, 2)          // negative
+    dv.compare("yes", "no")   // positive
+    dv.compare(1, 1)          // 0
+    ```
+  </Accordion>
+
+  <Accordion title="dv.equal(a, b)">
+    Return `true` if two values are equal according to Dataview's comparison rules.
+
+    **Signature:** `dv.equal(a: any, b: any): boolean`
+
+    ```javascript
+    dv.equal(1, 1)            // true
+    dv.equal("abc", "ABC")    // false
+    ```
+  </Accordion>
+
+  <Accordion title="dv.clone(value)">
+    Deep clone any Dataview value, including dates, arrays, and links. The clone is fully independent of the original.
+
+    **Signature:** `dv.clone(value: Literal): Literal`
+
+    ```javascript
+    const copy = dv.clone(dv.current());
+    ```
+  </Accordion>
+
+  <Accordion title="dv.parse(value)">
+    Parse a raw string into a complex Dataview type (link, date, duration, etc.). Returns the string unchanged if it cannot be parsed.
+
+    **Signature:** `dv.parse(value: string): Literal`
+
+    ```javascript
+    dv.parse("[[Index]]")       // Link { path: "Index" }
+    dv.parse("2024-01-08")      // DateTime
+    dv.parse("3 hours")         // Duration
+    dv.parse("hello")           // "hello" (unchanged)
+    ```
+  </Accordion>
+
+  <Accordion title="dv.literal(value)">
+    Convert a basic JavaScript value into a Dataview `Literal` type by parsing dates, links, durations, and similar types. This is equivalent to parsing a frontmatter value — objects and arrays are recursively processed.
+
+    **Signature:** `dv.literal(value: any): Literal`
+
+    ```javascript
+    dv.literal("2024-01-08")        // DateTime (same as dv.date())
+    dv.literal("[[Index]]")         // Link object
+    dv.literal({ rating: "8" })     // { rating: 8 } (number coerced)
+    dv.literal(42)                  // 42
+    ```
+
+    <Tip>
+      Use `dv.literal()` when you have raw values (e.g., from `dv.io.load()` or user input) that you want Dataview to type-coerce the same way it handles frontmatter.
+    </Tip>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Advanced
+
+<AccordionGroup>
+  <Accordion title="dv.execute(source)">
+    Evaluate an arbitrary DQL query string and embed the rendered output into the current view (the same note where the `dataviewjs` block lives).
+
+    **Signature:** `dv.execute(source: string): Promise<void>`
+
+    ```javascript
+    await dv.execute("LIST FROM #tag");
+    await dv.execute("TABLE field1, field2 FROM #thing");
+    ```
+  </Accordion>
+
+  <Accordion title="dv.executeJs(code)">
+    Evaluate an arbitrary DataviewJS code string and embed the rendered output into the current view.
+
+    **Signature:** `dv.executeJs(code: string): Promise<void>`
+
+    ```javascript
+    await dv.executeJs("dv.list([1, 2, 3])");
+    ```
+  </Accordion>
+
+  <Accordion title="dv.view(path, input?) ⌛">
+    Load and execute a JavaScript view file stored in the vault. The script receives `dv` (this object) and `input` (the second argument). This allows you to write reusable view scripts that can be called from multiple notes.
+
+    **Signature:** `dv.view(path: string, input?: any): Promise<void>`
+
+    <ParamField path="path" type="string" required>
+      Path to the view script (without `.js`) relative to the vault root. Dataview looks for `{path}.js` first, then `{path}/view.js`.
+    </ParamField>
+    <ParamField path="input" type="any">
+      Arbitrary data passed to the view script as the `input` variable.
+    </ParamField>
+
+    ```javascript
+    await dv.view("views/book-table", { tag: "#book", limit: 10 });
+    ```
+
+    If a `view.css` file exists alongside `view.js` in the same folder, it is automatically injected as scoped CSS.
+  </Accordion>
+
+  <Accordion title="dv.query(source, originFile?, settings?) ⌛">
+    Execute a DQL query programmatically and return the results as a structured object. Returns a `Result` type — check `result.successful` before accessing `result.value`.
+
+    **Signature:** `dv.query(source: string, originFile?: string, settings?: QueryApiSettings): Promise<Result<QueryResult, string>>`
+
+    ```javascript
+    const result = await dv.query("LIST FROM #tag");
+    if (result.successful) {
+      dv.list(result.value.values);
+    }
+
+    const table = await dv.query('TABLE file.name, rating FROM "books"');
+    if (table.successful) {
+      dv.table(table.value.headers, table.value.values);
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="dv.tryQuery(source) ⌛">
+    Like `dv.query()`, but throws a JavaScript `Error` on parse or execution failure instead of returning a `Result` type.
+
+    ```javascript
+    const result = await dv.tryQuery("LIST FROM #tag");
+    dv.list(result.values);
+    ```
+  </Accordion>
+
+  <Accordion title="dv.evaluate(expression, context?)">
+    Evaluate a Dataview expression string (like `"2 + 2"` or `"length(this.file.tasks)"`). Returns a `Result` type.
+
+    **Signature:** `dv.evaluate(expression: string, context?: Record<string, any>): Result<Literal, string>`
+
+    ```javascript
+    dv.evaluate("2 + 2")                        // Result { value: 4 }
+    dv.evaluate("x + 2", { x: 3 })             // Result { value: 5 }
+    dv.evaluate("length(this.file.tasks)")      // task count in current file
+    ```
+  </Accordion>
+
+  <Accordion title="dv.tryEvaluate(expression, context?)">
+    Like `dv.evaluate()`, but throws an `Error` on failure.
+
+    ```javascript
+    const count = dv.tryEvaluate("length(this.file.tasks)");
+    dv.paragraph(`Tasks in this file: ${count}`);
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## File I/O (`dv.io`)
+
+All `dv.io` methods are asynchronous and must be `await`-ed.
+
+<AccordionGroup>
+  <Accordion title="dv.io.csv(path, originFile?) ⌛">
+    Load a CSV file and return its rows as a `DataArray<object>`, where each element is a plain object whose keys are the CSV column names. Returns `undefined` if the file does not exist.
+
+    **Signature:** `dv.io.csv(path: string | Link, originFile?: string): Promise<DataArray<object> | undefined>`
+
+    <ParamField path="path" type="string | Link" required>
+      Path to the CSV file (vault-relative). Relative paths resolve relative to `originFile`, or the current file if omitted.
+    </ParamField>
+    <ParamField path="originFile" type="string">
+      The file from which to resolve relative paths. Defaults to the current file.
+    </ParamField>
+
+    ```javascript
+    const rows = await dv.io.csv("data/reading-list.csv");
+    // rows => DataArray of { title: "...", author: "...", ... }
+
+    dv.table(
+      ["Title", "Author", "Year"],
+      rows.map(r => [r.title, r.author, r.year])
+    );
+    ```
+  </Accordion>
+
+  <Accordion title="dv.io.load(path, originFile?) ⌛">
+    Load the raw text content of any vault file. Returns `undefined` if the file does not exist.
+
+    **Signature:** `dv.io.load(path: string | Link, originFile?: string): Promise<string | undefined>`
+
+    ```javascript
+    const content = await dv.io.load("Templates/weekly.md");
+    if (content) dv.paragraph(content);
+    ```
+  </Accordion>
+
+  <Accordion title="dv.io.normalize(path, originFile?)">
+    Resolve a relative path or link to a fully-qualified vault path. Not async — returns the resolved string immediately.
+
+    **Signature:** `dv.io.normalize(path: string | Link, originFile?: string): string`
+
+    ```javascript
+    dv.io.normalize("../sibling-note")
+    // => "folder/sibling-note.md"
+
+    dv.io.normalize("Test", "dataview/test2/Index.md")
+    // => "dataview/test2/Test.md"
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Exposed objects
+
+These properties on `dv` expose libraries and utilities for advanced use.
+
+<AccordionGroup>
+  <Accordion title="dv.luxon">
+    The full [Luxon](https://moment.github.io/luxon/) date/time library. Use it to create, manipulate, and format `DateTime` and `Duration` objects.
+
+    ```javascript
+    const now = dv.luxon.DateTime.now();
+    const oneWeekAgo = now.minus({ weeks: 1 });
+
+    dv.table(
+      ["File", "Days since modified"],
+      dv.pages("#journal")
+        .map(p => [p.file.link, Math.floor(now.diff(p.file.mtime).as("days"))])
+    );
+    ```
+  </Accordion>
+
+  <Accordion title="dv.func">
+    An object containing all built-in Dataview DQL functions, callable directly from JavaScript. Each function is bound to the current evaluation context.
+
+    ```javascript
+    dv.func.length([1, 2, 3])          // 3
+    dv.func.upper("hello")             // "HELLO"
+    dv.func.date("2024-01-08")         // DateTime
+    dv.func.link("Index", "Home")      // Link object
+    dv.func.contains([1, 2], 1)        // true
+    ```
+
+    <Tip>
+      `dv.func` gives you access to all DQL functions (like `elink`, `dateformat`, `regexmatch`, etc.) directly in JavaScript without re-implementing them.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="dv.value">
+    Utility functions for inspecting and comparing Dataview value types. Useful for writing generic code that handles arbitrary page fields.
+
+    ```javascript
+    dv.value.isString("hello")         // true
+    dv.value.isNumber(42)              // true
+    dv.value.isLink(dv.fileLink("X"))  // true
+    dv.value.isDate(dv.date("2024-01-08"))  // true
+    dv.value.typeOf(42)                // "number"
+    ```
+  </Accordion>
+
+  <Accordion title="dv.widget">
+    Constructors for built-in Dataview widgets (used internally by rendering).
+
+    ```javascript
+    dv.widget.externalLink("https://example.com", "Visit site")
+    ```
+  </Accordion>
+</AccordionGroup>

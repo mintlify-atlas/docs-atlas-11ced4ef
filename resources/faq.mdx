@@ -1,0 +1,314 @@
+---
+title: "FAQ"
+description: "Answers to frequently asked questions about Dataview queries, the expression language, and common gotchas."
+---
+
+<AccordionGroup>
+
+  <Accordion title="Why doesn't my query show any results?">
+    Several things can cause an empty result:
+
+    1. **The source doesn't match any files.** If you use `FROM "folder"`, confirm the folder path is spelled exactly as it appears in Obsidian (case-sensitive on most systems). If you use `FROM #tag`, make sure the tag appears somewhere in the file — either in frontmatter or inline.
+
+    2. **The WHERE clause filters everything out.** Double-check field names. Dataview normalizes field names to lowercase with spaces replaced by dashes, so `My Field` becomes `my-field`. A mismatch silently returns null, which fails any comparison.
+
+    3. **The metadata isn't being picked up.** Frontmatter must be at the very top of the file, enclosed in `---` fences, with no blank lines before the opening fence. Inline fields must use the `key:: value` syntax with double colons.
+
+    4. **Dataview hasn't finished indexing.** After installing the plugin or adding many files at once, Dataview needs a moment to index everything. Wait a few seconds and the query should populate.
+
+    A checklist for debugging empty results is available in the [Obsidian Dataview for Beginners](https://denisetodd.medium.com/obsidian-dataview-for-beginners-a-checklist-to-help-fix-your-dataview-queries-11acc57f1e48) guide.
+  </Accordion>
+
+  <Accordion title="How do I query by date?">
+    Dataview understands dates in `YYYY-MM-DD` format (ISO 8601). Dates stored as frontmatter values are automatically parsed as date objects. You can compare them directly:
+
+    ```dataview
+    TABLE finished AS "Finished"
+    FROM #book
+    WHERE finished >= date(2024-01-01)
+    SORT finished DESC
+    ```
+
+    For relative date expressions, use `date(today)`, `date(now)`, `date(yesterday)`, `date(sow)` (start of week), or `date(eow)` (end of week):
+
+    ```dataview
+    LIST
+    WHERE file.mtime >= date(today) - dur(7 days)
+    ```
+
+    To filter for dates within the next 30 days:
+
+    ```dataview
+    TABLE event-date AS "Date"
+    FROM #event
+    WHERE event-date >= date(today) AND event-date <= date(today) + dur(30 days)
+    SORT event-date ASC
+    ```
+
+    <Note>
+      If a date field is stored as plain text (e.g., `"March 15, 2024"`) rather than ISO format, Dataview may not parse it as a date object. Stick to `YYYY-MM-DD` in your frontmatter for reliable date queries.
+    </Note>
+  </Accordion>
+
+  <Accordion title="Why are inline fields not showing up?">
+    Inline fields use a `key:: value` syntax with **two colons**. Common reasons they don't appear:
+
+    - **Single colon.** `key: value` is YAML syntax, not an inline field. Only `key:: value` on a standalone line (or `[key:: value]` mid-sentence) is recognized by Dataview.
+    - **The field is inside a code block.** Dataview does not parse inline fields inside fenced code blocks (` ``` `) or blockquotes.
+    - **Field name has special characters.** Dataview normalizes field names to lowercase kebab-case. `MyField` and `my-field` resolve to the same name, but symbols other than `-` and `_` may cause parsing issues.
+    - **Live preview is not rendering them.** Since version 0.5.60, inline fields are rendered visually in live preview. If they look like plain text, check that the Dataview plugin is enabled and up to date.
+
+    You can verify a field was picked up by opening the **Dataview: Show File Metadata** command from the command palette (Ctrl+P).
+  </Accordion>
+
+  <Accordion title="What's the difference between DQL and DataviewJS?">
+    **DQL (Dataview Query Language)** is a SQL-like declarative language for common query patterns. It covers four query types — `LIST`, `TABLE`, `TASK`, and `CALENDAR` — and supports `FROM`, `WHERE`, `SORT`, `GROUP BY`, `LIMIT`, and `FLATTEN` clauses. DQL is the right choice for most everyday queries.
+
+    **DataviewJS** is a full JavaScript execution environment embedded in a `dataviewjs` code block. It gives you access to a `dv` API object for reading vault data and rendering output. Use DataviewJS when:
+    - You need programmatic logic (loops, conditionals, calculations)
+    - You want custom rendering (multiple tables, headers, prose mixed with data)
+    - DQL's expression language isn't expressive enough for your use case
+
+    Example of the same query in both:
+
+    ```dataview
+    TABLE rating
+    FROM #book
+    WHERE rating >= 8
+    SORT rating DESC
+    ```
+
+    ```dataviewjs
+    dv.table(
+      ["Title", "Rating"],
+      dv.pages("#book")
+        .where(p => p.rating >= 8)
+        .sort(p => p.rating, "desc")
+        .map(p => [p.file.link, p.rating])
+    );
+    ```
+
+    See [Queries overview](/queries/dql-js-inline) for a full comparison.
+  </Accordion>
+
+  <Accordion title="How do I hide the 'File' column in a TABLE?">
+    Use `TABLE WITHOUT ID` to suppress the automatic file link column. You then control exactly which columns appear:
+
+    ```dataview
+    TABLE WITHOUT ID
+      author AS "Author",
+      rating AS "Rating"
+    FROM #book
+    SORT rating DESC
+    ```
+
+    This is especially useful when you're grouping results and want to use the group key as the first column instead.
+  </Accordion>
+
+  <Accordion title="Can Dataview edit my notes?">
+    Dataview is primarily a **read-only** query engine. It reads metadata from your vault and renders results, but does not write to your files under normal use.
+
+    The one exception is the **TASK view**: when you check or uncheck a task directly in a Dataview task result, Dataview writes the change back to the source file. With the "Task Completion Tracking" setting enabled, it also appends a completion timestamp inline.
+
+    All other query types — `LIST`, `TABLE`, `CALENDAR` — are strictly read-only. DataviewJS is also read-only unless you explicitly use Obsidian's file API (`app.vault.modify(...)`) inside a script, which is not part of the Dataview API itself.
+  </Accordion>
+
+  <Accordion title="How do I count results?">
+    To count the total number of files or rows, use `length()` in a DataviewJS query:
+
+    ```dataviewjs
+    const count = dv.pages("#book").length;
+    dv.paragraph(`You have ${count} book notes.`);
+    ```
+
+    In DQL, you can count within a `GROUP BY` using `rows` inside the group context. For example, to count books per genre:
+
+    ```dataview
+    TABLE length(rows) AS "Count"
+    FROM #book
+    GROUP BY genre
+    ```
+
+    <Note>
+      As of version 0.5.52, Dataview shows a result count at the top of `TABLE` and `TASK` views by default. You can disable this in **Settings → Dataview → Display result count**.
+    </Note>
+  </Accordion>
+
+  <Accordion title="How do I use GROUP BY?">
+    `GROUP BY` collapses rows with the same value into a single row. Inside the grouped query, `rows` refers to all the files in that group, and you can use functions like `length(rows)` to aggregate them.
+
+    ```dataview
+    TABLE length(rows) AS "Books", rows.rating AS "Ratings"
+    FROM #book
+    GROUP BY genre
+    ```
+
+    You can also group by implicit fields like `file.folder`:
+
+    ```dataview
+    TABLE length(rows) AS "Notes"
+    GROUP BY file.folder
+    SORT length(rows) DESC
+    ```
+
+    In DataviewJS, use `.groupBy()` on a data array:
+
+    ```dataviewjs
+    for (let group of dv.pages("#book").groupBy(p => p.genre)) {
+      dv.header(3, group.key);
+      dv.table(
+        ["Title", "Rating"],
+        group.rows.sort(k => k.rating, "desc").map(k => [k.file.link, k.rating])
+      );
+    }
+    ```
+
+    <Tip>
+      When grouping, use `TABLE WITHOUT ID` if you don't want the group key rendered as a file link column header.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="How do I use fields with the same name as keywords (like 'from' or 'where')?">
+    Dataview reserves keywords like `FROM`, `WHERE`, `AND`, `OR`, `NOT`, and `SORT` for the query language. If a frontmatter field happens to share a name with one of these keywords, access it through the special `row` object:
+
+    ```dataview
+    TABLE row.from AS "From", row.where AS "Where"
+    FROM #notes
+    ```
+
+    In DataviewJS, use bracket notation:
+
+    ```javascript
+    p["from"]
+    p["where"]
+    ```
+  </Accordion>
+
+  <Accordion title="How do I access fields with spaces in the name?">
+    There are two approaches:
+
+    **Use the normalized name.** Dataview lowercases field names and replaces spaces with dashes. A field called `My Custom Field` becomes `my-custom-field` in queries:
+
+    ```dataview
+    TABLE my-custom-field
+    FROM #notes
+    ```
+
+    **Use the `row` object with bracket notation.** This preserves the original name:
+
+    ```dataview
+    TABLE row["My Custom Field"] AS "My Custom Field"
+    FROM #notes
+    ```
+
+    In DataviewJS:
+
+    ```javascript
+    p["My Custom Field"]
+    ```
+  </Accordion>
+
+  <Accordion title="Performance tips for large vaults">
+    Dataview builds an in-memory index of your entire vault. For vaults with thousands of notes, a few practices keep things fast:
+
+    - **Use `FROM` to narrow the source.** A query scoped to `FROM "projects"` or `FROM #tag` reads far fewer files than a vault-wide query.
+    - **Add `LIMIT`.** If you only need the 10 most recent results, add `LIMIT 10` to avoid processing thousands of rows.
+    - **Avoid deeply nested DataviewJS.** Repeatedly calling `dv.pages()` inside a loop is expensive. Fetch once, then filter in memory.
+    - **Use `file.day` for daily notes.** Queries on `file.day` are faster than parsing date fields from frontmatter strings.
+    - **Metadata caching.** Since version 0.5.19, Dataview caches file metadata to IndexedDB. Subsequent vault loads are nearly instant. The first load after a version upgrade is slower because the cache is rebuilt.
+    - **Disable auto-refresh for heavy queries.** In Settings → Dataview, you can increase the "Refresh Interval" to reduce how frequently views re-render.
+  </Accordion>
+
+  <Accordion title="How do I format dates in output?">
+    Dataview renders dates using a default format. To customize formatting, use the `dateformat()` function:
+
+    ```dataview
+    TABLE dateformat(file.mtime, "yyyy-MM-dd") AS "Modified"
+    FROM "journal"
+    SORT file.mtime DESC
+    ```
+
+    Common format tokens (from the underlying Luxon library):
+
+    | Token | Output |
+    |---|---|
+    | `yyyy` | 2024 |
+    | `MM` | 04 |
+    | `dd` | 05 |
+    | `MMMM` | April |
+    | `EEE` | Fri |
+    | `HH:mm` | 14:30 |
+
+    You can also use `durationformat()` for duration values:
+
+    ```dataview
+    TABLE durationformat(time-spent, "h 'hours,' m 'minutes'") AS "Time"
+    FROM #project
+    ```
+
+    In DataviewJS, you have access to Luxon directly via `dv.luxon` for full formatting control:
+
+    ```dataviewjs
+    const pages = dv.pages("#book").where(p => p.finished);
+    dv.table(
+      ["Title", "Finished"],
+      pages.map(p => [
+        p.file.link,
+        p.finished.toFormat("MMMM d, yyyy")
+      ])
+    );
+    ```
+  </Accordion>
+
+  <Accordion title="Can I save and reuse query logic?">
+    In DQL, you can store computed values as inline fields using [Inline DQL](/queries/dql-js-inline):
+
+    ```markdown
+    start:: 07h00m
+    end:: 18h00m
+    pause:: 01h30m
+    duration:: `= this.end - this.start - this.pause`
+    ```
+
+    The `duration` field can then be displayed in a TABLE query. However, **you cannot filter against an Inline DQL result** — the stored value is the expression string, not the computed result, so `WHERE duration > dur("10h")` won't work as expected.
+
+    In DataviewJS, use `dv.view(path, input)` to load and execute a reusable script from a file in your vault. This is the most powerful way to share query logic across notes. See the [code reference](/api/code-reference) for details.
+  </Accordion>
+
+  <Accordion title="How can I hide the result count on TABLE queries?">
+    Go to **Settings → Dataview → Display result count** and toggle it off. This applies to both TABLE and TASK query views.
+
+    This setting was added in version 0.5.52.
+  </Accordion>
+
+  <Accordion title="How can I style my Dataview tables?">
+    Use [CSS snippets](https://help.obsidian.md/Extending+Obsidian/CSS+snippets) in Obsidian. Add a `cssclasses` property to a note and target it in your CSS:
+
+    ```markdown
+    ---
+    cssclasses: myTable
+    ---
+    ```
+
+    ```css
+    .myTable dataview.table {
+      background-color: #1e1e1e;
+    }
+    ```
+
+    In DataviewJS, you can add a class directly to the query container:
+
+    ```javascript
+    dv.container.className += ' myCustomClass';
+    ```
+
+    You can also target a table by placing a tag inside the table output and using `:has()` in CSS:
+
+    ```css
+    table:has([href="#myId"]) {
+      background-color: #262626;
+    }
+    ```
+  </Accordion>
+
+</AccordionGroup>

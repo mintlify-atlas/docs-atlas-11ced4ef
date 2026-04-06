@@ -1,0 +1,167 @@
+---
+title: "DataviewJS introduction"
+description: "Use JavaScript to query, transform, and render data from your Obsidian vault with the full power of the DataviewJS API."
+---
+
+DataviewJS lets you write arbitrary JavaScript inside Obsidian notes to query your vault's metadata and render dynamic views. It gives you everything Dataview Query Language (DQL) offers, plus the full JavaScript ecosystem and fine-grained control over rendering.
+
+<Tabs>
+  <Tab title="DataviewJS">
+    ````markdown
+    ```dataviewjs
+    dv.table(
+      ["File", "Rating"],
+      dv.pages("#book")
+        .sort(b => b.rating, "desc")
+        .map(b => [b.file.link, b.rating])
+    )
+    ```
+    ````
+  </Tab>
+  <Tab title="DQL equivalent">
+    ```sql
+    TABLE rating FROM #book SORT rating DESC
+    ```
+  </Tab>
+</Tabs>
+
+## When to use DataviewJS vs DQL
+
+Use DQL when your query is a straightforward list, table, or task view with simple filtering and sorting. DQL is concise and easier to read at a glance.
+
+Use DataviewJS when you need:
+
+- Conditional logic or loops
+- Computed columns that call JavaScript functions
+- Multiple rendered sections (headers + tables) from a single query
+- Integration with external data via `dv.io`
+- Interop with other plugins via `app.plugins`
+- Complex aggregations beyond what DQL functions support
+
+## Writing a DataviewJS block
+
+Create a fenced code block with the language identifier `dataviewjs`:
+
+````markdown
+```dataviewjs
+// Your JavaScript here. The dv object is available automatically.
+dv.list(dv.pages("#project").file.name)
+```
+````
+
+The code runs every time the note is opened or the vault index updates. Rendering is live — the output updates automatically when your notes change.
+
+<Warning>
+DataviewJS executes arbitrary JavaScript in your Obsidian vault. Only run code you trust. Treat DataviewJS blocks from unknown sources the same way you would treat running a shell script.
+
+Obsidian displays a one-time confirmation prompt the first time you enable JavaScript queries in Dataview settings (**Settings → Dataview → Enable JavaScript Queries**).
+</Warning>
+
+## The `dv` object
+
+Inside every `dataviewjs` block, Dataview injects a `dv` variable (also aliased as `dataview`). It exposes the entire inline API:
+
+| Property / namespace | What it provides |
+|---|---|
+| `dv.pages()`, `dv.page()`, `dv.pagePaths()` | Query vault pages by tag, folder, or link |
+| `dv.current()` | Metadata for the note the block lives in |
+| `dv.table()`, `dv.list()`, `dv.taskList()` | Render structured output |
+| `dv.header()`, `dv.paragraph()`, `dv.span()`, `dv.el()` | Render arbitrary HTML elements |
+| `dv.array()` | Wrap a plain array into a `DataArray` |
+| `dv.date()`, `dv.duration()` | Parse dates and durations |
+| `dv.fileLink()`, `dv.sectionLink()`, `dv.blockLink()` | Create Obsidian link objects |
+| `dv.compare()`, `dv.equal()` | Compare values with Dataview's comparator |
+| `dv.execute()`, `dv.executeJs()` | Embed a DQL or DataviewJS query |
+| `dv.view()` | Load and run a reusable JavaScript view file |
+| `dv.io` | Asynchronous file I/O (CSV, raw file load, path resolution) |
+| `dv.func` | All built-in DQL functions callable from JavaScript |
+| `dv.luxon` | The [Luxon](https://moment.github.io/luxon/) date/time library |
+| `dv.value` | Value utilities for type-checking and comparisons |
+| `dv.widget` | Built-in widget constructors |
+
+See the full method reference on the [code reference](/api/code-reference) page.
+
+## Querying pages
+
+`dv.pages(source?)` returns a [`DataArray`](/api/data-array) of page objects. Each page object contains every frontmatter field plus the special `file` property.
+
+```javascript
+// All pages in the vault
+dv.pages()
+
+// Pages with a specific tag
+dv.pages("#book")
+
+// Pages inside a folder (note the double-quotes inside the string)
+dv.pages('"projects"')
+
+// Combining sources
+dv.pages("#book or \"reading-list\"")
+```
+
+The `file` property on each page exposes vault metadata:
+
+| Field | Type | Description |
+|---|---|---|
+| `file.name` | `string` | File name without extension |
+| `file.path` | `string` | Full vault-relative path |
+| `file.link` | `Link` | Obsidian link to this file |
+| `file.tags` | `DataArray<string>` | All tags including nested |
+| `file.tasks` | `DataArray<Task>` | Tasks defined in the file |
+| `file.inlinks` | `DataArray<Link>` | Pages that link to this file |
+| `file.outlinks` | `DataArray<Link>` | Pages this file links to |
+| `file.ctime` | `DateTime` | Creation timestamp |
+| `file.mtime` | `DateTime` | Last modified timestamp |
+| `file.size` | `number` | File size in bytes |
+
+## `dv.current()` vs querying other pages
+
+`dv.current()` returns the page object for the note where the DataviewJS block is embedded — equivalent to `dv.page(dv.currentFilePath)`. Use it to reference fields defined in the same file:
+
+```javascript
+// Read a frontmatter field from the current note
+const status = dv.current().status;
+dv.paragraph(`Current status: ${status}`);
+```
+
+To query a specific other page by path, use `dv.page(path)`:
+
+```javascript
+const index = dv.page("Index");
+dv.list(index.file.outlinks);
+```
+
+## File I/O with `dv.io`
+
+The `dv.io` sub-API provides asynchronous methods for reading files from the vault. All I/O methods must be `await`-ed:
+
+```javascript
+// Load a CSV file as a DataArray of row objects
+const data = await dv.io.csv("data/exports.csv");
+dv.table(Object.keys(data[0]), data.map(r => Object.values(r)));
+
+// Read the raw text of any vault file
+const content = await dv.io.load("Templates/weekly.md");
+dv.paragraph(content);
+
+// Resolve a relative path to an absolute vault path
+const absPath = dv.io.normalize("../sibling-note");
+```
+
+<Note>
+`dv.io.csv` and `dv.io.load` are asynchronous. If your DataviewJS block uses either of them, mark the top-level script as async using an immediately-invoked async function or simply `await` them directly (Dataview handles the async wrapping for you automatically when `await` appears in your script).
+</Note>
+
+## Accessing other plugins
+
+Because DataviewJS runs inside Obsidian, the global `app` object is available. You can reach any other plugin's API:
+
+```javascript
+// Example: read a value from Obsidian's metadataCache directly
+const cache = app.metadataCache.getCache("Projects/my-project.md");
+dv.paragraph(JSON.stringify(cache?.frontmatter));
+```
+
+<Tip>
+For reproducible, vault-portable scripts, prefer `dv.pages()` and `dv.page()` over direct `app.metadataCache` access. Reserve direct `app` access for interop with other plugins.
+</Tip>

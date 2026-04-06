@@ -1,0 +1,552 @@
+---
+title: "Developing against Dataview"
+description: "How to use the Dataview TypeScript API in your own Obsidian plugin"
+---
+
+Dataview publishes its full TypeScript API surface to npm as `obsidian-dataview`. You can import types, query vault metadata, execute queries programmatically, and bind to Dataview's lifecycle events from inside your own Obsidian plugin.
+
+<Warning>
+  Your plugin depends on the user having Dataview installed and enabled. Always check that Dataview is available before calling any API methods, and degrade gracefully when it is not.
+</Warning>
+
+## Installing the package
+
+<Steps>
+  <Step title="Install obsidian-dataview as a dev dependency">
+    Run the following command in your plugin's root directory:
+
+    ```bash
+    npm install -D obsidian-dataview
+    ```
+
+    The package ships pre-built TypeScript declarations under `lib/index.d.ts` (see `"types"` in its `package.json`). No extra configuration is needed for type checking.
+
+    <Note>
+      Git must be installed on your system before running this command. If you installed Git recently, restart your terminal (or your machine) before retrying.
+    </Note>
+
+    To confirm the correct version is installed:
+
+    ```bash
+    npm list obsidian-dataview
+    ```
+
+    If you need a specific version:
+
+    ```bash
+    npm install -D obsidian-dataview@0.5.70
+    ```
+  </Step>
+
+  <Step title="Verify TypeScript resolves the types">
+    The package's `main` field points to `lib/index.js` and `types` points to `lib/index.d.ts`. Your existing `tsconfig.json` will pick these up automatically. No path aliases or extra `typeRoots` entries are needed.
+  </Step>
+</Steps>
+
+## Getting the API
+
+Import `getAPI` and `isPluginEnabled` from `obsidian-dataview`. Both are exported directly from the package's entry point (`src/index.ts`).
+
+```typescript
+import { getAPI, isPluginEnabled } from "obsidian-dataview";
+import type { DataviewApi } from "obsidian-dataview";
+```
+
+### `getAPI(app?)`
+
+Returns the `DataviewApi` instance if Dataview is loaded, or `undefined` if it is not.
+
+```typescript
+// Preferred: pass the app instance explicitly
+const api: DataviewApi | undefined = getAPI(this.app);
+
+// Fallback: reads from the global window.DataviewAPI
+const api: DataviewApi | undefined = getAPI();
+```
+
+When `app` is provided, the function reads from `app.plugins.plugins.dataview?.api`. When omitted, it falls back to `window.DataviewAPI`, which is only available after Dataview has fully loaded.
+
+### `isPluginEnabled(app)`
+
+Returns `true` if the Dataview plugin is in the user's enabled-plugins set. Use this for a lightweight availability check that does not depend on the API object existing yet.
+
+```typescript
+import { isPluginEnabled } from "obsidian-dataview";
+
+if (!isPluginEnabled(this.app)) {
+  // Dataview is not installed or is disabled — skip integration
+  return;
+}
+```
+
+## Exported TypeScript types
+
+The following types are all re-exported from `obsidian-dataview` and can be imported with `import type { ... } from "obsidian-dataview"`.
+
+### API surfaces
+
+| Export | Description |
+|---|---|
+| `DataviewApi` | The main plugin API class. Obtained via `getAPI()`. Exposes query execution, page data access, rendering, and utility methods. |
+| `DataviewInlineApi` | The API surface available inside `dataviewjs` code blocks as `dv`. Extends `DataviewApi` with inline-specific helpers. |
+| `DataviewInlineIOApi` | Async IO methods (`csv`, `load`, `normalize`) available on `dv.io`. |
+
+### Core value types
+
+| Export | Source | Description |
+|---|---|---|
+| `Literal` | `data-model/value` | Union of all value types Dataview recognises: string, number, boolean, `DateTime`, `Duration`, `Link`, array, object, `null`, HTML, widget. |
+| `LiteralType` | `data-model/value` | String literal union naming each `Literal` variant (`"string"`, `"number"`, `"date"`, `"link"`, …). |
+| `LiteralRepr<T>` | `data-model/value` | Maps a `LiteralType` string to its concrete TypeScript type. |
+| `DataObject` | `data-model/value` | `Record<string, Literal>` — the type of a page's metadata fields. |
+| `Link` | `data-model/value` | Dataview's internal representation of an Obsidian wikilink or markdown link. |
+| `WrappedLiteral` | `data-model/value` | A `Literal` paired with its `LiteralType` tag. |
+| `Widget` | `data-model/value` | Base type for renderable widget values (e.g. external links). |
+| `DateTime` | luxon | Luxon's `DateTime` type, re-exported for convenience. |
+| `Duration` | luxon | Luxon's `Duration` type, re-exported for convenience. |
+
+### Collection type
+
+| Export | Description |
+|---|---|
+| `DataArray<T>` | A lazy, chainable wrapper around `T[]` with functional methods (`where`, `sort`, `groupBy`, `flatMap`, `map`, etc.). Returned by `api.pages()`, `api.pagePaths()`, and most query results. |
+
+### Page and task types
+
+| Export | Description |
+|---|---|
+| `SMarkdownPage` | Serialised representation of a full page, including the `file` metadata object (name, path, ctime, mtime, tags, links, tasks, lists, …). |
+| `SListEntry` | A serialised list item or task entry on a page. |
+| `STask` | A serialised task with `completed`, `text`, `line`, `children`, and scheduling fields. |
+| `PageMetadata` | Raw (non-serialised) internal page metadata. |
+| `ListItem` | Raw internal list-item type. |
+
+### Index types
+
+| Export | Description |
+|---|---|
+| `FullIndex` | The root index object. Accessible as `api.index`. Holds the vault, pages map, prefix index, and CSV cache. |
+| `PrefixIndex` | A trie-based path-prefix index for fast folder/path lookups. |
+| `IndexMap` | A bidirectional set-valued map used to track links and tags. |
+
+### Result type
+
+| Export | Description |
+|---|---|
+| `Result<T, E>` | A discriminated union (`Success<T>` | `Failure<E>`) returned by query methods. Check `.successful` before accessing `.value` or `.error`. |
+
+### Parser exports
+
+| Export | Description |
+|---|---|
+| `EXPRESSION` | Parsimmon parser for Dataview's expression language. Entry points include `EXPRESSION.field`, `EXPRESSION.source`, `EXPRESSION.inlineField`. |
+| `QUERY_LANGUAGE` | Parsimmon parser for full DQL query strings. |
+| `parseField` | Convenience function that parses a single Dataview expression field. |
+| `Query` | The AST type for a parsed DQL query. |
+
+## Accessing page data
+
+Use `api.pages()`, `api.page()`, and `api.pagePaths()` to read vault metadata without writing a DQL query string.
+
+```typescript
+import { getAPI } from "obsidian-dataview";
+
+const api = getAPI(this.app);
+if (!api) return;
+
+// All pages in the vault
+const allPages = api.pages();
+
+// Pages from a specific folder
+const bookPages = api.pages('"books"');
+
+// Pages with a specific tag
+const projectPages = api.pages("#project/active");
+
+// Pages matching a compound source
+const recent = api.pages('"journal" AND #daily');
+
+// A single page by vault-relative path
+const page = api.page("books/Dune.md");
+if (page) {
+  console.log(page.rating);          // frontmatter field
+  console.log(page.file.name);       // implicit file metadata
+  console.log(page.file.tags);       // DataArray<string>
+  console.log(page.file.mtime);      // DateTime
+}
+
+// Only paths, without loading full metadata
+const paths: DataArray<string> = api.pagePaths('"books"');
+```
+
+`api.pages()` and `api.pagePaths()` accept the same source syntax as DQL's `FROM` clause. Omit the argument to match every page in the vault.
+
+The objects returned by `api.pages()` are typed as `Record<string, Literal>`, but the `file` sub-object conforms to `SMarkdownPage["file"]` and exposes strongly-typed fields: `name`, `path`, `folder`, `ext`, `link`, `size`, `ctime`, `mtime`, `aliases`, `tags`, `etags`, `inlinks`, `outlinks`, `lists`, and `tasks`.
+
+<Tip>
+  All array-valued fields on the `file` object (tags, links, tasks, etc.) are `DataArray` instances, so you can chain `.where()`, `.sort()`, and `.groupBy()` directly on them.
+</Tip>
+
+## Executing queries programmatically
+
+### `api.query()` — structured result
+
+Returns a `Result<QueryResult, string>` so you can handle parse and execution errors without exceptions.
+
+```typescript
+import { getAPI } from "obsidian-dataview";
+import type { QueryResult } from "obsidian-dataview";
+
+const api = getAPI(this.app);
+if (!api) return;
+
+const result = await api.query(
+  'TABLE rating, genre FROM #book SORT rating DESC',
+  this.app.workspace.getActiveFile()?.path   // optional origin file for relative links
+);
+
+if (!result.successful) {
+  console.error("Query failed:", result.error);
+  return;
+}
+
+const qr: QueryResult = result.value;
+
+if (qr.type === "table") {
+  console.log(qr.headers);   // string[]
+  console.log(qr.values);    // Literal[][]
+}
+
+if (qr.type === "list") {
+  console.log(qr.values);    // Literal[]
+}
+
+if (qr.type === "task") {
+  console.log(qr.values);    // Grouping<SListItem>
+}
+```
+
+`QueryResult` is a discriminated union keyed on `type`: `"table"` | `"list"` | `"task"` | `"calendar"`.
+
+### `api.tryQuery()` — throws on error
+
+Use this when you'd rather catch exceptions than check a `Result`:
+
+```typescript
+const result = await api.tryQuery('LIST FROM #project');
+// result is QueryResult directly; throws on parse/execution error
+```
+
+### `api.queryMarkdown()` — Markdown string output
+
+Renders query results directly to a Markdown string. Useful for exporting or embedding results in other contexts:
+
+```typescript
+const md = await api.queryMarkdown('TABLE file.name, rating FROM #book SORT rating DESC');
+if (md.successful) {
+  console.log(md.value); // formatted Markdown table string
+}
+```
+
+### `api.execute()` — live-updating rendered view
+
+Renders a DQL query into a DOM container, using Obsidian's component lifecycle for automatic cleanup:
+
+```typescript
+import { Component } from "obsidian";
+import { getAPI } from "obsidian-dataview";
+
+// Inside a MarkdownPostProcessor or Component's onload():
+const api = getAPI(this.app);
+if (!api) return;
+
+await api.execute(
+  'TABLE rating FROM #book SORT rating DESC',
+  containerEl,
+  this,              // Component or MarkdownPostProcessorContext
+  sourcePath         // vault-relative path of the containing file
+);
+```
+
+The rendered view is live-updating: it re-renders automatically when vault metadata changes. Cleanup happens automatically when the parent component unloads or the container is detached.
+
+### `api.executeJs()` — live DataviewJS sandbox
+
+Runs arbitrary DataviewJS code in the same sandbox as a `dataviewjs` code block:
+
+```typescript
+await api.executeJs(
+  `dv.table(["Name", "Rating"], dv.pages("#book").sort(p => p.rating, "desc").map(p => [p.file.link, p.rating]))`,
+  containerEl,
+  this,
+  sourcePath
+);
+```
+
+### `api.evaluate()` — single expression
+
+Evaluates a Dataview expression string and returns a `Result<Literal, string>`:
+
+```typescript
+const result = api.evaluate("2 + 2");
+// result.value === 4
+
+const withVars = api.evaluate("x * 3", { x: 7 });
+// withVars.value === 21
+
+// Error-throwing variant:
+const value = api.tryEvaluate('dateformat(date("2024-01-15"), "yyyy")');
+```
+
+## Handling plugin availability
+
+### Basic guard
+
+Always guard API access with a null check:
+
+```typescript
+import { getAPI } from "obsidian-dataview";
+
+export class MyPlugin extends Plugin {
+  private getDataview() {
+    return getAPI(this.app);
+  }
+
+  async doSomething() {
+    const dv = this.getDataview();
+    if (!dv) {
+      // Dataview not installed or not yet loaded
+      return;
+    }
+    const pages = dv.pages("#project");
+    // ...
+  }
+}
+```
+
+### Waiting for Dataview to load
+
+Dataview fires `"dataview:index-ready"` on `metadataCache` once its index is fully built. Register for this event to avoid reading stale or incomplete data on startup:
+
+```typescript
+export class MyPlugin extends Plugin {
+  async onload() {
+    // If Dataview is already ready, proceed immediately
+    if (getAPI(this.app)) {
+      this.initDataviewIntegration();
+    }
+
+    // Otherwise, wait for the ready event
+    this.registerEvent(
+      this.app.metadataCache.on("dataview:index-ready", () => {
+        this.initDataviewIntegration();
+      })
+    );
+  }
+
+  private initDataviewIntegration() {
+    const api = getAPI(this.app);
+    if (!api) return;
+    // Safe to use api here
+  }
+}
+```
+
+### Reacting to metadata changes
+
+Subscribe to `"dataview:metadata-change"` to re-run queries when a file is indexed or updated:
+
+```typescript
+this.registerEvent(
+  this.app.metadataCache.on(
+    "dataview:metadata-change",
+    (type: "rename" | "delete" | "update", file: TFile, oldPath?: string) => {
+      // Re-query or invalidate your cache here
+    }
+  )
+);
+```
+
+<Warning>
+  Do not call `getAPI()` inside a `plugin.onload()` handler without first checking `isPluginEnabled()` or waiting for `"dataview:index-ready"`. Dataview may still be loading when your plugin initialises, and `getAPI()` will return `undefined`.
+</Warning>
+
+## Checking version compatibility
+
+Use `api.version` to gate features that only exist in newer Dataview releases:
+
+```typescript
+const api = getAPI(this.app);
+if (!api) return;
+
+// Read the current version string
+console.log(api.version.current); // e.g. "0.5.70"
+
+// Compare with a specific version
+if (api.version.compare(">=", "0.5.50")) {
+  // Feature available in 0.5.50+
+}
+
+// Use npm-style semver ranges
+if (api.version.satisfies(">=0.5.0 <1.0.0")) {
+  // Compatible range
+}
+```
+
+`api.version.satisfies(range)` uses the `compare-versions` package's range syntax, which supports `>=`, `<=`, `>`, `<`, `=`, and compound expressions separated by spaces.
+
+<Tip>
+  Pin the minimum version your plugin requires in your README and in the plugin manifest. Use `api.version.satisfies()` at runtime to show a user-visible notice if the installed Dataview is too old, rather than failing silently.
+</Tip>
+
+## Using value utilities
+
+`api.value` exposes the `Values` utility object for type-checking and comparing `Literal` values at runtime:
+
+```typescript
+import { getAPI } from "obsidian-dataview";
+
+const api = getAPI(this.app);
+const field = api?.page("note.md")?.someField;
+if (field === undefined) return;
+
+if (api.value.isLink(field)) {
+  console.log(field.path);   // field is narrowed to Link
+} else if (api.value.isDate(field)) {
+  console.log(field.year);   // field is narrowed to DateTime
+} else if (api.value.isString(field)) {
+  console.log(field.toUpperCase());
+} else if (api.value.isArray(field)) {
+  field.forEach(item => console.log(item));
+}
+
+// Compare two Literal values using Dataview's ordering rules
+const order = api.compare(field, "target");
+// -1 if field < "target", 0 if equal, 1 if greater
+```
+
+The `Values` namespace also provides: `isNull`, `isNumber`, `isBoolean`, `isDuration`, `isHtml`, `isObject`, `typeOf`, `deepCopy`, and `compareValue`.
+
+## Creating and parsing links
+
+`DataviewApi` exposes factory methods for building `Link` objects:
+
+```typescript
+const api = getAPI(this.app)!;
+
+// File link: [[books/Dune]]
+const fileLink = api.fileLink("books/Dune.md");
+
+// File link with display text: [[books/Dune|Dune]]
+const displayLink = api.fileLink("books/Dune.md", false, "Dune");
+
+// Embedded link: ![[images/cover.png]]
+const embed = api.fileLink("images/cover.png", true);
+
+// Header link: [[books/Dune#Plot]]
+const headerLink = api.sectionLink("books/Dune.md", "Plot");
+
+// Block link: [[books/Dune#^abc123]]
+const blockLink = api.blockLink("books/Dune.md", "abc123");
+```
+
+## Parsing expressions with the expression language
+
+For advanced use cases you can parse and work with Dataview's expression AST directly:
+
+```typescript
+import { EXPRESSION, QUERY_LANGUAGE, parseField } from "obsidian-dataview";
+
+// Parse a field expression into an AST node
+const field = parseField("date(today) + dur(7 days)");
+
+// Use the Parsimmon parser directly for lower-level access
+const parsed = EXPRESSION.field.parse("length(file.tags) > 3");
+if (parsed.status) {
+  // parsed.value is the expression AST
+}
+
+// Parse a full DQL query
+const query = QUERY_LANGUAGE.query.parse('LIST FROM #book WHERE rating > 4');
+if (query.status) {
+  // query.value is the Query AST
+}
+```
+
+<Note>
+  The parser exports are primarily useful if you are building tooling that needs to analyse or transform Dataview expressions — for example, a linter, a formatter, or a query builder UI. For most plugin use cases, `api.query()` and `api.evaluate()` are simpler.
+</Note>
+
+## Full setup example
+
+The following is a minimal but complete pattern for integrating Dataview into an Obsidian plugin:
+
+<CodeGroup>
+
+```typescript main.ts
+import { Plugin, Notice } from "obsidian";
+import { getAPI, isPluginEnabled } from "obsidian-dataview";
+import type { DataviewApi } from "obsidian-dataview";
+
+export default class MyPlugin extends Plugin {
+  async onload() {
+    if (!isPluginEnabled(this.app)) {
+      new Notice("MyPlugin: Dataview must be installed and enabled.");
+      return;
+    }
+
+    // Wait until the Dataview index is ready
+    if (getAPI(this.app)) {
+      await this.initDataview();
+    } else {
+      this.registerEvent(
+        this.app.metadataCache.on("dataview:index-ready", async () => {
+          await this.initDataview();
+        })
+      );
+    }
+
+    // Re-run whenever any page changes
+    this.registerEvent(
+      this.app.metadataCache.on("dataview:metadata-change", async () => {
+        await this.initDataview();
+      })
+    );
+  }
+
+  private async initDataview() {
+    const api = getAPI(this.app);
+    if (!api) return;
+
+    if (!api.version.satisfies(">=0.5.50")) {
+      new Notice("MyPlugin requires Dataview 0.5.50 or later.");
+      return;
+    }
+
+    const projects = api.pages("#project/active");
+    console.log(`Found ${projects.length} active projects`);
+
+    for (const project of projects) {
+      const tasks = (project.file as any).tasks.where((t: any) => !t.completed);
+      console.log(`${project.file.name}: ${tasks.length} open tasks`);
+    }
+  }
+}
+```
+
+```json package.json (devDependencies excerpt)
+{
+  "devDependencies": {
+    "obsidian-dataview": "^0.5.70"
+  }
+}
+```
+
+</CodeGroup>
+
+## Further reading
+
+- [DataviewJS code reference](/api/code-reference) — full reference for the `dv` object available in `dataviewjs` blocks, which mirrors `DataviewApi`
+- [DataviewJS examples](/api/code-examples) — practical DataviewJS patterns you can adapt
+- [Data array API](/api/data-array) — documentation for the chainable `DataArray<T>` methods
+- [Source syntax](/queries/sources) — the source query language used by `api.pages()` and `api.pagePaths()`

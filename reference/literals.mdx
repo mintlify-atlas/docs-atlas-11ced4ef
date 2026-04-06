@@ -1,0 +1,340 @@
+---
+title: "Literals"
+description: "All constant value types you can write directly in DQL — numbers, strings, dates, durations, links, lists, and objects."
+---
+
+A **literal** is a constant value written directly in a query. Literals can be used anywhere an [expression](/reference/expressions) is accepted: in comparisons, as function arguments, or as query output.
+
+```dataview
+LIST
+WHERE file.day.year = 2024
+```
+
+```dataview
+LIST
+WHERE contains(file.name, "Math")
+```
+
+```dataview
+TASK
+WHERE !completed AND file.day = date(yesterday)
+```
+
+<Note>
+Literals in DQL queries are parsed differently from values you write in frontmatter or inline fields. For how metadata values are stored and interpreted, see [types of metadata](/annotation/types-of-metadata).
+</Note>
+
+---
+
+## Strings
+
+Strings are sequences of text enclosed in double quotes. Escape a double quote inside a string with a backslash.
+
+```
+"Hello, world"
+"A line with a \"quoted\" word"
+"path/to/folder"
+```
+
+You can concatenate strings with `+` and repeat them with `*`:
+
+```
+"Hello" + " " + "world"   = "Hello world"
+"ha" * 3                   = "hahaha"
+```
+
+---
+
+## Numbers
+
+Numbers can be integers or floating-point decimals. Negative numbers are prefixed with `-`.
+
+```
+0
+1337
+-200
+3.14
+-0.5
+```
+
+---
+
+## Booleans
+
+```
+true
+false
+```
+
+Boolean values are produced by comparison and logical operators, and can be used directly in `WHERE` clauses.
+
+---
+
+## Dates
+
+Date literals use the `date()` constructor. The argument is either an ISO 8601 string or one of the built-in shorthands.
+
+### ISO format
+
+```
+date(2024-01-15)             January 15th, 2024
+date(2024-09-20T20:17)       September 20th, 2024 at 20:17
+date(2024-09-20T20:17:30)    September 20th, 2024 at 20:17:30
+```
+
+Date-times can include timezone offsets:
+
+```
+date(2024-01-15T09:00+02:00)        UTC+2
+date(2024-01-15T09:00Z)             UTC
+date(2024-01-15T09:00[America/New_York])   named timezone
+```
+
+### Shorthands
+
+These evaluate at query time relative to "now":
+
+| Literal | Description |
+|---|---|
+| `date(now)` | Current date and time |
+| `date(today)` | Start of today |
+| `date(yesterday)` | Start of yesterday |
+| `date(tomorrow)` | Start of tomorrow |
+| `date(sow)` | Start of the current week |
+| `date(eow)` | End of the current week |
+| `date(som)` | Start of the current month |
+| `date(eom)` | End of the current month |
+| `date(soy)` | Start of the current year |
+| `date(eoy)` | End of the current year |
+
+The long-form aliases `start-of-week`, `end-of-week`, `start-of-month`, `end-of-month`, `start-of-year`, and `end-of-year` are also accepted.
+
+### Date field access
+
+Once you have a date value, you can read individual components via dot notation:
+
+```
+file.ctime.year       numeric year
+file.ctime.month      month (1–12)
+file.ctime.day        day of month
+file.ctime.hour       hour (0–23)
+file.ctime.minute     minute
+file.ctime.second     second
+file.ctime.week       ISO week number
+file.ctime.weekyear   ISO week year
+```
+
+### Date arithmetic
+
+Add or subtract [durations](#durations) to produce new dates, or subtract two dates to produce a duration:
+
+```dataview
+TABLE due, due - date(today) AS "Days remaining"
+WHERE due >= date(today)
+```
+
+```
+date(2024-06-01) + dur(2 weeks)     => June 15th, 2024
+date(today) - file.cday             => duration since file was created
+```
+
+---
+
+## Durations
+
+Duration literals use the `dur()` constructor. Multiple units can be combined, with or without commas between them.
+
+```
+dur(1 day)
+dur(3 hours)
+dur(2 weeks)
+dur(1 year 3 months)
+dur(3h 30min)
+dur(1 day, 4 hours, 30 minutes)
+```
+
+### Accepted unit names
+
+| Unit | Accepted spellings |
+|---|---|
+| Years | `year`, `years`, `yr`, `yrs` |
+| Months | `month`, `months`, `mo`, `mos` |
+| Weeks | `week`, `weeks`, `wk`, `wks`, `w` |
+| Days | `day`, `days`, `d` |
+| Hours | `hour`, `hours`, `hr`, `hrs`, `h` |
+| Minutes | `minute`, `minutes`, `min`, `mins`, `m` |
+| Seconds | `second`, `seconds`, `sec`, `secs`, `s` |
+
+### Examples by unit
+
+<AccordionGroup>
+
+<Accordion title="Seconds">
+
+| Literal | Value |
+|---|---|
+| `dur(1 s)` | one second |
+| `dur(3 secs)` | three seconds |
+| `dur(1 second)` | one second |
+
+</Accordion>
+
+<Accordion title="Minutes">
+
+| Literal | Value |
+|---|---|
+| `dur(1 m)` | one minute |
+| `dur(3 mins)` | three minutes |
+| `dur(1 minute)` | one minute |
+
+</Accordion>
+
+<Accordion title="Hours">
+
+| Literal | Value |
+|---|---|
+| `dur(1 h)` | one hour |
+| `dur(3 hrs)` | three hours |
+| `dur(1 hour)` | one hour |
+
+</Accordion>
+
+<Accordion title="Days">
+
+| Literal | Value |
+|---|---|
+| `dur(1 d)` | one day |
+| `dur(3 days)` | three days |
+
+</Accordion>
+
+<Accordion title="Weeks">
+
+| Literal | Value |
+|---|---|
+| `dur(1 w)` | one week |
+| `dur(3 wks)` | three weeks |
+| `dur(1 week)` | one week |
+
+</Accordion>
+
+<Accordion title="Months">
+
+| Literal | Value |
+|---|---|
+| `dur(1 mo)` | one month |
+| `dur(3 months)` | three months |
+
+</Accordion>
+
+<Accordion title="Years">
+
+| Literal | Value |
+|---|---|
+| `dur(1 yr)` | one year |
+| `dur(3 yrs)` | three years |
+| `dur(1 year)` | one year |
+
+</Accordion>
+
+<Accordion title="Combinations">
+
+| Literal | Value |
+|---|---|
+| `dur(1 s, 2 m, 3 h)` | 3 hours, 2 minutes, 1 second |
+| `dur(1 s 2 m 3 h)` | 3 hours, 2 minutes, 1 second |
+| `dur(1s 2m 3h)` | 3 hours, 2 minutes, 1 second |
+| `dur(2 days 4 hours)` | 2 days and 4 hours |
+
+</Accordion>
+
+</AccordionGroup>
+
+### Duration arithmetic
+
+```dataview
+LIST
+WHERE end - start > dur(2 days)
+```
+
+---
+
+## Links
+
+Link literals use Obsidian's wiki-link syntax. They reference other notes in your vault.
+
+```
+[[Note Name]]              link to "Note Name"
+[[Folder/Sub/Note]]        link by full path
+[[Note Name|Display]]      link with display text
+[[Note Name#Heading]]      link to a heading
+[[Note Name#^blockid]]     link to a block
+[[]]                       link to the current file
+```
+
+You can index through a link to read a field from the linked page:
+
+```
+[[Assignment Math]].duedate
+```
+
+<Tip>
+Use the `meta()` function to inspect structural properties of a link (path, subpath, type, display text) rather than the values on the linked page. See [functions — meta()](/reference/functions#utility).
+</Tip>
+
+---
+
+## Lists
+
+List literals are comma-separated values enclosed in square brackets.
+
+```
+[1, 2, 3]
+["apple", "banana", "cherry"]
+[true, false, true]
+[[Note A], [Note B]]
+[[1, 2], [3, 4]]
+```
+
+Lists are 0-indexed. Access elements with the index operator:
+
+```
+[1, 2, 3][0]    = 1
+[1, 2, 3][2]    = 3
+```
+
+---
+
+## Objects
+
+Object literals are key-value pairs enclosed in curly braces. Keys are identifiers or quoted strings.
+
+```
+{ a: 1, b: 2 }
+{ name: "Alice", age: 30 }
+{ "key with spaces": true }
+```
+
+Access fields with dot notation or bracket notation:
+
+```
+{ a: 10, b: 20 }.a           = 10
+{ a: 10, b: 20 }["b"]        = 20
+```
+
+---
+
+## Null
+
+The `null` literal represents the absence of a value. Comparisons against `null` can behave unexpectedly — it is often safer to check whether a field is truthy before comparing it:
+
+```dataview
+TASK
+WHERE due AND due <= date(today)
+```
+
+Use `default(field, fallback)` to substitute a value when a field is null:
+
+```js
+default(priority, "none")
+```

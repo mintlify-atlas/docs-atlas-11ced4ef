@@ -1,0 +1,260 @@
+---
+title: "Getting started"
+description: "Install Dataview and write your first queries — from zero to querying your vault in minutes."
+---
+
+Dataview turns your Obsidian vault into a queryable database. This guide takes you from a fresh install to running real LIST and TABLE queries, then introduces DataviewJS for when you need more power.
+
+## Prerequisites
+
+- Obsidian installed and a vault open
+- No prior knowledge of query languages required
+
+---
+
+## Install Dataview
+
+<Steps>
+  <Step title="Open the Community Plugins browser">
+    In Obsidian, go to **Settings** → **Community plugins**. If prompted, click **Turn on community plugins** to leave restricted mode.
+  </Step>
+  <Step title="Search for Dataview">
+    Click **Browse**, then type `Dataview` in the search box. Select the plugin by **Michael Brenan (blacksmithgu)**.
+  </Step>
+  <Step title="Install and enable">
+    Click **Install**, then click **Enable**. You can now close the settings panel.
+  </Step>
+</Steps>
+
+<Tip>
+  After enabling, visit **Settings** → **Dataview** to explore options such as enabling inline queries or adjusting the refresh interval.
+</Tip>
+
+---
+
+## Annotate a note with metadata
+
+Dataview can only query data it has indexed. You add queryable data to notes through **fields** — either as YAML frontmatter at the top of a file, or as inline fields anywhere in the body.
+
+<Tabs>
+  <Tab title="Frontmatter">
+    Add a `---` block at the very top of your note. Everything inside is YAML and becomes available as Dataview fields.
+
+    ```yaml
+    ---
+    title: "The Raven"
+    author: "Edgar Allan Poe"
+    published: 1845
+    tags:
+      - poems
+    rating: 9
+    ---
+    ```
+
+    Each key (`author`, `published`, `rating`) is now a queryable field on this note.
+  </Tab>
+  <Tab title="Inline fields">
+    Write metadata directly in your prose using the `Key:: Value` syntax. Use bare syntax for standalone lines, or bracket syntax to embed fields inside a sentence.
+
+    ```markdown
+    # The Raven
+
+    Author:: Edgar Allan Poe
+    Published:: 1845
+
+    I would rate this a [rating:: 9] out of 10.
+    ```
+
+    Both styles produce the same indexed fields. You can mix frontmatter and inline fields in the same note.
+  </Tab>
+</Tabs>
+
+<Note>
+  Dataview also indexes **implicit fields** for every note automatically — things like `file.name`, `file.cday` (creation date), `file.tags`, and `file.outlinks`. You don't need to add these yourself.
+</Note>
+
+---
+
+## Write your first LIST query
+
+A `LIST` query outputs a bullet list of matching notes. Open any note, add a `dataview` code block, and write:
+
+````markdown
+```dataview
+LIST
+FROM #poems
+```
+````
+
+This returns every note in your vault tagged `#poems`. Break it down:
+
+- `LIST` — the query type; determines the output format
+- `FROM #poems` — a source filter; restricts results to notes with that tag
+
+Add a `WHERE` clause to filter further:
+
+````markdown
+```dataview
+LIST
+FROM #poems
+WHERE author = "Edgar Allan Poe"
+```
+````
+
+You can also query by folder instead of tag:
+
+````markdown
+```dataview
+LIST
+FROM "books"
+SORT file.name ASC
+```
+````
+
+<Info>
+  `FROM` is optional. `LIST` on its own lists every file in your vault.
+</Info>
+
+---
+
+## Write your first TABLE query
+
+A `TABLE` query displays results in a structured table with columns you choose. Building on the poems example:
+
+````markdown
+```dataview
+TABLE author, published
+FROM #poems
+SORT published ASC
+```
+````
+
+This produces a table with a **File** column (automatic) plus `author` and `published` columns pulled from each note's fields.
+
+### Rename columns
+
+Use `AS` to give a column a display name:
+
+````markdown
+```dataview
+TABLE author AS "Author", published AS "Year"
+FROM #poems
+SORT published ASC
+```
+````
+
+### Add computed columns
+
+Dataview has built-in functions you can use directly in queries. For example, calculate the age of each poem:
+
+````markdown
+```dataview
+TABLE author AS "Author", date(now).year - published AS "Age (years)"
+FROM #poems
+SORT published ASC
+```
+````
+
+### Filter with WHERE
+
+Combine `FROM`, `WHERE`, and `SORT` to narrow results:
+
+````markdown
+```dataview
+TABLE author AS "Author", rating AS "Rating"
+FROM #poems
+WHERE rating >= 8
+SORT rating DESC
+```
+````
+
+<Tip>
+  Column names with spaces or hyphens (like `time-read`) must be referenced using the exact key name. If you used `time-read` in frontmatter, use `time-read` in your query.
+</Tip>
+
+---
+
+## Introduction to DataviewJS
+
+<Note>
+  DataviewJS is **disabled by default**. Before using `dataviewjs` blocks, go to **Settings → Dataview → Enable JavaScript Queries** and toggle it on. Obsidian will show a one-time security prompt.
+</Note>
+
+When DQL isn't flexible enough, DataviewJS lets you write full JavaScript queries using the `dv` API object. Use a `dataviewjs` code block instead of `dataview`:
+
+````markdown
+```dataviewjs
+dv.list(dv.pages("#poems").file.name)
+```
+````
+
+This is equivalent to a simple `LIST FROM #poems`, but written in JavaScript.
+
+### A more practical example
+
+Group books by genre and display a table for each group:
+
+````markdown
+```dataviewjs
+for (let group of dv.pages("#book").groupBy(p => p.genre)) {
+    dv.header(3, group.key);
+    dv.table(
+        ["Title", "Rating"],
+        group.rows
+            .sort(k => k.rating, "desc")
+            .map(k => [k.file.link, k.rating])
+    );
+}
+```
+````
+
+`dv.pages()` accepts any source (tag, folder, or empty for all pages). `dv.table()` takes a header array and a rows array. The full API is documented in the [DataviewJS reference](/api/intro).
+
+<Warning>
+  DataviewJS runs arbitrary JavaScript with the same access as any Obsidian plugin — it can read, write, and delete files. Only run scripts you wrote yourself or that come from sources you trust. Standard DQL queries are sandboxed and cannot modify your vault.
+</Warning>
+
+---
+
+## Inline queries
+
+In addition to code block queries, Dataview supports single-value inline queries that render inside your prose.
+
+**Inline DQL** — prefix with `=`:
+
+```markdown
+This note was last modified on `= this.file.mtime`.
+```
+
+**Inline DataviewJS** — prefix with `$=`:
+
+```markdown
+You have `$= dv.pages("#book").length` books in your vault.
+```
+
+Inline queries display exactly one computed value wherever you place them. They update live as your vault changes.
+
+---
+
+## Further reading
+
+<CardGroup cols={2}>
+  <Card title="Adding metadata" icon="tag" href="/annotation/add-metadata">
+    Frontmatter, inline fields, implicit fields, and field naming rules
+  </Card>
+  <Card title="Query types" icon="list" href="/queries/query-types">
+    LIST, TABLE, TASK, and CALENDAR query types in detail
+  </Card>
+  <Card title="Data commands" icon="filter" href="/queries/data-commands">
+    FROM, WHERE, SORT, GROUP BY, FLATTEN, and LIMIT
+  </Card>
+  <Card title="Built-in functions" icon="function" href="/reference/functions">
+    Date math, string operations, list functions, and more
+  </Card>
+  <Card title="DataviewJS API" icon="code" href="/api/intro">
+    Full JavaScript API reference and code examples
+  </Card>
+  <Card title="Query examples" icon="flask" href="/resources/examples">
+    Real-world patterns to copy and adapt for your vault
+  </Card>
+</CardGroup>

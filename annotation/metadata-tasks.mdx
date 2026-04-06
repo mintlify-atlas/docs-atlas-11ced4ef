@@ -1,0 +1,206 @@
+---
+title: "Metadata on tasks and list items"
+description: "All implicit fields Dataview exposes for tasks and list items, including status, dates, links, children, and field shorthands from the Tasks plugin."
+---
+
+Just like pages, individual tasks and list items have their own set of implicit fields. You can also add custom fields to a specific task using [inline bracket syntax](/annotation/add-metadata#bracket-syntax):
+
+```markdown
+- [ ] Send mail to David about the deadline [due:: 2022-04-05].
+- [x] Finished the report [completion:: 2024-01-15].
+```
+
+Tasks and plain list items share the same data model — all implicit fields described here are available on both.
+
+<Info>
+  Tasks **inherit all fields from their parent page**. If your note has a `project` field in frontmatter, every task in that note also has access to `project` in a TASK query.
+</Info>
+
+## Field shorthands
+
+The [Tasks plugin](https://publish.obsidian.md/tasks/Introduction) introduced an emoji-based shorthand syntax for common date fields. Dataview recognizes these shorthands and maps them to standard text field names, so you can query them the same way regardless of which notation was used.
+
+```markdown
+- [ ] Due this Saturday 🗓️2021-08-29
+- [x] Completed last Saturday ✅2021-08-22
+- [ ] Created on this date ➕1990-06-14
+- [ ] Can start this weekend 🛫2021-08-29
+- [x] Finished ahead of schedule ⏳2021-08-29 ✅2021-08-22
+```
+
+| Field name | Emoji shorthand |
+|---|---|
+| `due` | `🗓️YYYY-MM-DD` |
+| `completion` | `✅YYYY-MM-DD` |
+| `created` | `➕YYYY-MM-DD` |
+| `start` | `🛫YYYY-MM-DD` |
+| `scheduled` | `⏳YYYY-MM-DD` |
+
+The shorthand and the bracket syntax produce the same field. This query matches both:
+
+```dataview
+TASK
+WHERE completion = date("2021-08-22")
+```
+
+It will return:
+
+```markdown
+- [x] Completed last Saturday ✅2021-08-22
+- [x] Some Done Task [completion:: 2021-08-22]
+```
+
+<Note>
+  Dataview only supports the **date shorthands** listed above. Priority and recurrence shorthands from the Tasks plugin are not recognized.
+</Note>
+
+## All implicit task fields
+
+<AccordionGroup>
+  <Accordion title="Status and completion">
+    | Field | Type | Description |
+    |---|---|---|
+    | `status` | Text | The character inside the `[ ]` brackets. A space `" "` for incomplete, `"x"` for complete, or any custom character used by plugins that support alternative statuses. |
+    | `checked` | Boolean | `true` if the status character is anything other than a space — i.e. the checkbox has been interacted with in some way. |
+    | `completed` | Boolean | `true` only if the task has been marked with `"x"`. Custom statuses like `[-]` set `checked = true` but `completed = false`. |
+    | `fullyCompleted` | Boolean | `true` if this task **and all of its subtasks** are completed. |
+    | `task` | Boolean | `true` for tasks (items with `[ ]`); `false` for plain list items. |
+  </Accordion>
+
+  <Accordion title="Text and position">
+    | Field | Type | Description |
+    |---|---|---|
+    | `text` | Text | The full text of the task, including any inline field annotations. |
+    | `visual` | Text | The rendered text of the task as shown by Dataview. Can be overridden in DataviewJS to display different text while keeping the checkable state intact. |
+    | `line` | Number | The line number within the file where this task starts. |
+    | `lineCount` | Number | The number of Markdown lines the task occupies. |
+    | `path` | Text | The full vault-relative path of the file this task belongs to. Equivalent to `file.path` on the parent page. |
+    | `section` | Link | A link to the section (heading) this task is contained in. |
+    | `link` | Link | A link to the closest linkable block near this task. Useful for creating links that navigate directly to a task. |
+    | `blockId` | Text | The block ID of this task if one is defined with `^blockId` syntax; otherwise `null`. |
+  </Accordion>
+
+  <Accordion title="Tags and links">
+    | Field | Type | Description |
+    |---|---|---|
+    | `tags` | List | Any tags written inside the task text. |
+    | `outlinks` | List | Any wiki-links written inside the task text. |
+  </Accordion>
+
+  <Accordion title="Hierarchy">
+    | Field | Type | Description |
+    |---|---|---|
+    | `children` | List | Any subtasks or sub-list items nested under this task. Each child has its own full set of task fields. |
+    | `parent` | Number | The line number of the task directly above this one in the hierarchy. `null` for root-level tasks. |
+    | `annotated` | Boolean | `true` if the task text contains any inline metadata fields. |
+  </Accordion>
+
+  <Accordion title="Date fields (shorthand or inline)">
+    These fields are populated either by the emoji shorthand syntax or by inline bracket fields with the same name.
+
+    | Field | Type | Description |
+    |---|---|---|
+    | `due` | Date | The date this task is due. |
+    | `completion` | Date | The date this task was completed. |
+    | `created` | Date | The date this task was created. |
+    | `start` | Date | The date this task can be started. |
+    | `scheduled` | Date | The date this task is scheduled to be worked on. |
+  </Accordion>
+</AccordionGroup>
+
+## Accessing task fields in queries
+
+How you access task fields depends on the query type you are using.
+
+<Tabs>
+  <Tab title="TASK query">
+    In a `TASK` query, tasks are the top-level item. Use any task field directly without a prefix:
+
+    ```dataview
+    TASK
+    WHERE !fullyCompleted
+    ```
+
+    ```dataview
+    TASK
+    WHERE due <= date(today) AND !completed
+    SORT due ASC
+    ```
+
+    ```dataview
+    TASK
+    WHERE contains(tags, "#urgent")
+    ```
+  </Tab>
+  <Tab title="LIST / TABLE query">
+    In LIST, TABLE, and CALENDAR queries, pages are the top-level item. To examine task fields, access them through `file.tasks` or `file.lists` and use a [list function](/reference/functions):
+
+    ```dataview
+    LIST
+    WHERE any(file.tasks, (t) => !t.fullyCompleted)
+    ```
+
+    ```dataview
+    TABLE length(filter(file.tasks, (t) => t.completed)) AS "Done",
+          length(filter(file.tasks, (t) => !t.completed)) AS "Remaining"
+    FROM "Projects"
+    ```
+  </Tab>
+</Tabs>
+
+## Query examples
+
+### Find all overdue tasks
+
+```dataview
+TASK
+WHERE due < date(today) AND !completed
+SORT due ASC
+```
+
+### Find tasks completed this week
+
+```dataview
+TASK
+WHERE completion >= date(today) - dur(7 days)
+  AND completed
+SORT completion DESC
+```
+
+### Show tasks with a specific tag
+
+```dataview
+TASK
+WHERE contains(tags, "#waiting")
+```
+
+### Show pages that have unfinished tasks
+
+```dataview
+LIST
+WHERE any(file.tasks, (t) => !t.fullyCompleted)
+SORT file.mtime DESC
+```
+
+### Show tasks grouped by their parent file
+
+```dataview
+TASK
+WHERE !completed
+GROUP BY file.link
+```
+
+### Check both status flavors
+
+Because `completed` only matches `"x"`, use `checked` to catch all non-empty statuses:
+
+```dataview
+TASK
+WHERE checked AND !completed
+```
+
+This returns tasks marked with custom statuses like `[-]` or `[/]` that are not fully done.
+
+<Tip>
+  When building dashboards that track project completion, `fullyCompleted` is the safer choice over `completed` — it requires that all nested subtasks are also done, not just the parent item.
+</Tip>

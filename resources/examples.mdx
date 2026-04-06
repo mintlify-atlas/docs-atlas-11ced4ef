@@ -1,0 +1,317 @@
+---
+title: "Examples"
+description: "Real-world Dataview query examples organized by use case. Copy and adapt these patterns for your own vault."
+---
+
+This page collects practical Dataview queries covering common note-taking workflows. Each example shows the required metadata, the query itself, and a sample of what the output looks like.
+
+<Note>
+  All queries use [DQL](/queries/dql-js-inline) unless otherwise marked as DataviewJS. Adjust field names and folder paths to match your vault's conventions.
+</Note>
+
+## Book and reading tracker
+
+Track your reading list with ratings, authors, and genres. Add a `#book` tag and frontmatter like the following to each book note:
+
+```markdown
+---
+tags: [book]
+author: "James Clear"
+genre: "Self-help"
+rating: 9
+status: "read"
+finished: 2024-03-15
+---
+```
+
+Then query it as a table sorted by rating:
+
+```dataview
+TABLE author AS "Author", genre AS "Genre", rating AS "Rating", finished AS "Finished"
+FROM #book
+WHERE status = "read"
+SORT rating DESC
+```
+
+**Sample output:**
+
+| File | Author | Genre | Rating | Finished |
+|---|---|---|---|---|
+| Atomic Habits | James Clear | Self-help | 9 | March 15, 2024 |
+| Deep Work | Cal Newport | Productivity | 8.5 | January 22, 2024 |
+| The Pragmatic Programmer | Hunt & Thomas | Programming | 8 | November 04, 2023 |
+
+---
+
+## Task aggregation across the vault
+
+Show all open tasks from every note in your vault, grouped by the file they belong to:
+
+```dataview
+TASK
+WHERE !completed
+SORT file.name ASC
+```
+
+To narrow it to a specific folder (for example, a `projects/` directory):
+
+```dataview
+TASK FROM "projects"
+WHERE !completed
+GROUP BY file.link
+```
+
+**Sample output:**
+
+**[[projects/Website Redesign]]**
+- [ ] Write copy for the homepage
+- [ ] Review Figma mockups
+
+**[[projects/Q3 Planning]]**
+- [ ] Schedule kickoff meeting
+- [ ] Draft OKRs
+
+<Tip>
+  You can filter tasks by text content using `contains(text, "keyword")`, or by due date if you annotate tasks with an emoji shorthand like `📅 2024-04-01`.
+</Tip>
+
+---
+
+## Daily notes and sleep tracking
+
+If you keep daily notes with sleep data recorded as inline fields, you can aggregate that data into a table. Add entries like this to your daily notes:
+
+```markdown
+sleep:: 7h 30m
+mood:: 4
+exercise:: yes
+```
+
+Then query across your daily notes folder:
+
+```dataview
+TABLE sleep AS "Sleep", mood AS "Mood", exercise AS "Exercise"
+FROM "daily"
+WHERE sleep
+SORT file.day DESC
+LIMIT 14
+```
+
+**Sample output:**
+
+| File | Sleep | Mood | Exercise |
+|---|---|---|---|
+| 2024-04-05 | 7 hours, 30 minutes | 4 | yes |
+| 2024-04-04 | 6 hours | 3 | no |
+| 2024-04-03 | 8 hours | 5 | yes |
+
+To compute an average sleep duration over the last 30 days, use DataviewJS:
+
+```dataviewjs
+const pages = dv.pages('"daily"')
+  .where(p => p.sleep)
+  .sort(p => p.file.day, 'desc')
+  .limit(30);
+
+const total = pages.map(p => p.sleep.as("hours")).array().reduce((a, b) => a + b, 0);
+const avg = (total / pages.length).toFixed(1);
+
+dv.paragraph(`Average sleep over the last ${pages.length} days: **${avg} hours**`);
+```
+
+---
+
+## Game library sorted by rating
+
+Show all notes in a `games/` folder as a table, sorted by rating descending. Each game note should include fields like:
+
+```markdown
+---
+time-played: "November 19–21, 2020"
+length: "15h"
+rating: 9.5
+---
+```
+
+```dataview
+TABLE
+  time-played AS "Time Played",
+  length AS "Length",
+  rating AS "Rating"
+FROM "games"
+SORT rating DESC
+```
+
+**Sample output:**
+
+| File | Time Played | Length | Rating |
+|---|---|---|---|
+| Outer Wilds | November 19–21, 2020 | 15h | 9.5 |
+| Minecraft | All the time | 2000h | 9.5 |
+| Pillars of Eternity 2 | August–October 2019 | 100h | 9 |
+
+To filter to only MOBAs or CRPGs using tags:
+
+```dataview
+LIST FROM #games/mobas OR #games/crpg
+```
+
+---
+
+## Files with no tags
+
+Find notes that have not been tagged yet — useful for vault maintenance:
+
+```dataview
+LIST
+WHERE length(file.tags) = 0
+SORT file.mtime DESC
+```
+
+<Note>
+  `file.tags` includes both frontmatter tags and inline `#tags`. A file with no tags at all will have an empty list, which `length()` returns as `0`.
+</Note>
+
+---
+
+## Files modified recently
+
+List notes modified within the last 7 days, most recent first:
+
+```dataview
+TABLE file.mtime AS "Last Modified", file.folder AS "Folder"
+WHERE date(now) - file.mtime < dur(7 days)
+SORT file.mtime DESC
+```
+
+To see recently modified files in a specific folder such as `books/`:
+
+```dataview
+TABLE file.mtime AS "Last Modified"
+FROM "books"
+SORT file.mtime DESC
+```
+
+**Sample output:**
+
+| File | Last Modified |
+|---|---|
+| Atomic Habits | 11:06 PM — August 07, 2024 |
+| Can't Hurt Me | 10:58 PM — August 07, 2024 |
+| Deep Work | 10:52 PM — August 07, 2024 |
+
+---
+
+## Upcoming birthdays and events from dates in notes
+
+If you store contacts or events with a `birthday` or `date` field, you can surface upcoming ones. For contacts with a birthday in frontmatter:
+
+```markdown
+---
+birthday: 1990-06-15
+tags: [person]
+---
+```
+
+To show birthdays coming up in the next 30 days (accounting for year):
+
+```dataviewjs
+const today = dv.date("today");
+const soon = today.plus({ days: 30 });
+
+const contacts = dv.pages("#person")
+  .where(p => p.birthday)
+  .map(p => {
+    const bday = p.birthday;
+    // Construct this year's birthday
+    let next = dv.date(`${today.year}-${String(bday.month).padStart(2,"0")}-${String(bday.day).padStart(2,"0")}`);
+    if (next < today) next = next.plus({ years: 1 });
+    return [p.file.link, bday.toFormat("MMMM d"), next, next.diff(today, "days").days];
+  })
+  .filter(([, , , daysAway]) => daysAway <= 30)
+  .sort(([, , , a], [, , , b]) => a - b);
+
+dv.table(["Name", "Birthday", "Next Birthday", "Days Away"], contacts);
+```
+
+**Sample output:**
+
+| Name | Birthday | Next Birthday | Days Away |
+|---|---|---|---|
+| Sarah Chen | June 15 | June 15, 2024 | 12 |
+| Marcus Webb | June 28 | June 28, 2024 | 25 |
+
+For simpler event tracking where you store a specific `event-date` on each note:
+
+```dataview
+TABLE event-date AS "Date", location AS "Location"
+FROM #event
+WHERE event-date >= date(today) AND event-date <= date(today) + dur(30 days)
+SORT event-date ASC
+```
+
+---
+
+## List all files with a date in the title
+
+Daily notes named in `YYYY-MM-DD` format automatically get a `file.day` implicit field. List them in reverse chronological order:
+
+```dataview
+LIST file.day
+WHERE file.day
+SORT file.day DESC
+```
+
+**Sample output:**
+
+- [[2024-04-05]]: April 05, 2024
+- [[2024-04-04]]: April 04, 2024
+- [[2024-03-28]]: March 28, 2024
+
+---
+
+## Group books by genre with DataviewJS
+
+For a more dynamic grouping view, use DataviewJS to render a separate table per genre:
+
+```dataviewjs
+const books = dv.pages("#book").where(p => p.status === "read");
+
+for (let group of books.groupBy(p => p.genre)) {
+  dv.header(3, group.key ?? "Uncategorized");
+  dv.table(
+    ["Title", "Author", "Rating"],
+    group.rows
+      .sort(k => k.rating, "desc")
+      .map(k => [k.file.link, k.author, k.rating])
+  );
+}
+```
+
+**Sample output:**
+
+### Fiction
+| Title | Author | Rating |
+|---|---|---|
+| Project Hail Mary | Andy Weir | 9.5 |
+| The Name of the Wind | Patrick Rothfuss | 9 |
+
+### Self-help
+| Title | Author | Rating |
+|---|---|---|
+| Atomic Habits | James Clear | 9 |
+| Deep Work | Cal Newport | 8.5 |
+
+<Tip>
+  Swap `groupBy(p => p.genre)` for any other field — `p.author`, `p["year-read"]`, `p.status` — to get a different grouping instantly.
+</Tip>
+
+---
+
+## Further examples
+
+The community has assembled many more query patterns:
+
+- The [s-blu example vault](https://github.com/s-blu/obsidian_dataview_example_vault/) is an extensive playground of Dataview queries you can download and open in Obsidian.
+- The [GitHub Discussions page](https://github.com/blacksmithgu/obsidian-dataview/discussions/) has hundreds of answered queries.
+- The [Obsidian Forums](https://forum.obsidian.md/) and the `#dataview` channel in the [Obsidian Discord](https://obsidian.md/community) are also active places to find and share patterns.

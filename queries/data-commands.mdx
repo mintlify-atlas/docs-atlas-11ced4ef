@@ -1,0 +1,413 @@
+---
+title: "Data commands"
+description: "DQL data commands — FROM, WHERE, SORT, GROUP BY, FLATTEN, and LIMIT — for filtering, sorting, and shaping query results."
+---
+
+Data commands are the building blocks that transform a query's initial result set into your final output. They follow the [query type](/queries/query-types) and are executed **in the order they are written**, top to bottom.
+
+```dataview
+<QUERY-TYPE> <fields>
+FROM <source>
+WHERE <condition>
+SORT <field> [ASC|DESC]
+LIMIT <number>
+```
+
+Key rules:
+
+- Only the query type is mandatory. All data commands are optional.
+- `FROM` can appear **at most once**, immediately after the query type.
+- All other commands (`WHERE`, `SORT`, `GROUP BY`, `FLATTEN`, `LIMIT`) may appear **multiple times** in any order after `FROM`.
+- Because commands execute in sequence, order matters — a `LIMIT` before a `SORT` limits first, then sorts the smaller set.
+
+---
+
+## FROM
+
+`FROM` selects the initial set of pages (or tasks) that all subsequent commands will operate on. Without `FROM`, the query starts with every file in your vault.
+
+`FROM` accepts a [source](/queries/sources) or a combination of sources:
+
+```dataview
+LIST
+FROM #recipes
+```
+
+```dataview
+TABLE status, priority
+FROM "Projects/Active"
+```
+
+```dataview
+TABLE file.ctime AS "Created"
+FROM [[Dashboard]]
+```
+
+You can combine sources with `AND`, `OR`, and `-` (negation):
+
+```dataview
+LIST
+FROM #projects AND "30 School"
+```
+
+```dataview
+LIST
+FROM #status/open OR #status/wip
+```
+
+```dataview
+LIST
+FROM #tag AND -"archive"
+```
+
+For a full reference on source syntax, see [Sources](/queries/sources).
+
+<Note>
+  `FROM` is the only data command with a positional constraint. It must immediately follow the query type. You cannot add `FROM` after `WHERE` or any other command.
+</Note>
+
+---
+
+## WHERE
+
+`WHERE` filters the current result set, keeping only rows where the condition evaluates to `true`.
+
+```
+WHERE <expression>
+```
+
+Any [expression](/reference/expressions) that returns a boolean is valid. Common patterns:
+
+**Filter by field existence and value:**
+
+```dataview
+LIST
+WHERE status = "open"
+```
+
+**Filter by date comparison:**
+
+```dataview
+LIST
+WHERE file.mtime >= date(today) - dur(1 day)
+```
+
+**Filter by multiple conditions:**
+
+```dataview
+LIST
+FROM #projects
+WHERE !completed AND file.ctime <= date(today) - dur(1 month)
+```
+
+**Filter tasks by tag:**
+
+```dataview
+TASK
+WHERE !completed AND contains(tags, "#shopping")
+```
+
+**Ensure a field is a valid date before using it:**
+
+```dataview
+CALENDAR due
+WHERE typeof(due) = "date"
+```
+
+### Multiple WHERE commands
+
+Because commands execute sequentially, you can chain multiple `WHERE` commands. Each one further narrows the set from the previous step:
+
+```dataview
+TABLE rating, genre
+FROM #book
+WHERE rating >= 4
+WHERE genre != "self-help"
+```
+
+This is equivalent to combining conditions with `AND`, but splitting them across two `WHERE` lines can improve readability for complex queries.
+
+---
+
+## SORT
+
+`SORT` orders the result set by one or more fields.
+
+```
+SORT <field> [ASC|DESC]
+SORT <field1> [ASC|DESC], <field2> [ASC|DESC]
+```
+
+`ASC` (ascending) is the default when no direction is specified. `ASCENDING` and `DESCENDING` are accepted as full alternatives to `ASC` and `DESC`.
+
+**Sort by a single field, descending:**
+
+```dataview
+TABLE rating, author
+FROM #book
+SORT rating DESC
+```
+
+**Sort by multiple fields:**
+
+```dataview
+TABLE status, priority, due
+FROM #tasks
+SORT priority DESC, due ASC
+```
+
+When the first sort field is tied, the second field breaks the tie. If both fields tie, the third field is used, and so on.
+
+**Sort by a computed value:**
+
+```dataview
+TABLE due, file.ctime AS "Created"
+FROM #assignments
+SORT due - date(today) ASC
+```
+
+### Command ordering affects results
+
+Because commands run in sequence, a `SORT` after a `LIMIT` sorts an already-truncated set. A `SORT` before a `LIMIT` sorts first, then limits. These produce different results:
+
+```dataview
+LIST
+FROM #book
+SORT rating DESC
+LIMIT 5
+```
+
+This gives you the top 5 books by rating.
+
+```dataview
+LIST
+FROM #book
+LIMIT 5
+SORT rating DESC
+```
+
+This gives you 5 arbitrary books, sorted by rating.
+
+---
+
+## GROUP BY
+
+`GROUP BY` collapses the result set into one row per unique value of the specified field. Each grouped row has two properties:
+
+- `key` — the unique value being grouped on.
+- `rows` — an array of all original rows that share that value.
+
+```
+GROUP BY <field>
+GROUP BY (<expression>) AS <name>
+```
+
+**Group pages by a metadata field:**
+
+```dataview
+LIST rows.file.link
+GROUP BY genre
+```
+
+**Group tasks by the file they came from:**
+
+```dataview
+TASK
+WHERE !completed
+GROUP BY file.link
+```
+
+### Accessing rows in grouped results
+
+Use `rows.<field>` to extract a field from every item in the group. Dataview automatically "swizzles" the array — `rows.rating` returns an array of all `rating` values in that group.
+
+```dataview
+TABLE rows.file.link AS "Files", sum(rows.rating) AS "Total Rating"
+FROM #book
+GROUP BY genre
+```
+
+```dataview
+TABLE rows.file.link AS "Files", average(rows.rating) AS "Avg Rating"
+FROM #book
+GROUP BY genre
+```
+
+### Grouping by a computed value
+
+Use parentheses and `AS` to group by an expression and give it a readable name:
+
+```dataview
+TABLE rows.file.link AS "Files"
+GROUP BY (date(today) - file.ctime > dur(30 days)) AS "Older than 30 days"
+```
+
+### Multiple GROUP BY commands
+
+You can use `GROUP BY` multiple times. The second `GROUP BY` operates on the already-grouped result set:
+
+```dataview
+TABLE rows.file.link AS "Files"
+FROM #projects
+GROUP BY status
+GROUP BY assignee
+```
+
+<Warning>
+  After a `GROUP BY`, page-level fields like `file.name` are no longer directly accessible — they are now inside `rows`. Use `rows.file.name` to access them.
+</Warning>
+
+---
+
+## FLATTEN
+
+`FLATTEN` is the inverse of `GROUP BY`. It takes a field that contains a list and creates **one result row per list element**, duplicating all other fields on that row.
+
+```
+FLATTEN <field>
+FLATTEN (<expression>) AS <name>
+```
+
+**Flatten a multi-value authors field:**
+
+```dataview
+TABLE authors
+FROM #literature-note
+FLATTEN authors
+```
+
+Without `FLATTEN`, a note with `authors: [Smith, Jones]` produces one row with a list. With `FLATTEN`, it produces two rows — one per author — with all other fields duplicated.
+
+| File | authors |
+|---|---|
+| Paper A | Smith |
+| Paper A | Jones |
+| Paper B | Roberts |
+
+**Flatten file.tasks for task-level filtering:**
+
+```dataview
+TABLE T.text AS "Task"
+FROM "Projects"
+FLATTEN file.tasks AS T
+WHERE T.text
+```
+
+This is equivalent to a `TASK` query but runs at page level, giving you access to page-level fields alongside task fields.
+
+**Flatten file.lists to access list items:**
+
+```dataview
+TABLE L.text AS "List item"
+FROM "Daily Notes"
+FLATTEN file.lists AS L
+WHERE contains(L.author, "Smith")
+```
+
+<Tip>
+  `FLATTEN` is especially useful when a metadata field contains a list of values and you want to filter or sort by individual elements rather than the list as a whole. Compare it with using `filter()` or `map()` inside an expression — `FLATTEN` often leads to simpler `WHERE` conditions.
+</Tip>
+
+---
+
+## LIMIT
+
+`LIMIT` truncates the result set to at most N rows.
+
+```
+LIMIT <number>
+```
+
+```dataview
+LIST
+FROM #status/open
+SORT file.ctime DESC
+LIMIT 10
+```
+
+Returns the 10 most recently created open-status files.
+
+### LIMIT position matters
+
+Because commands are sequential, place `LIMIT` after any `SORT` commands you want to apply to the full set:
+
+```dataview
+TABLE rating, author
+FROM #book
+SORT rating DESC
+LIMIT 5
+```
+
+Top 5 rated books.
+
+```dataview
+TASK
+WHERE !completed
+SORT created ASC
+LIMIT 10
+GROUP BY file.link
+SORT rows.file.ctime ASC
+```
+
+This query finds the 10 oldest incomplete tasks, then groups them by file, and sorts the groups by file creation time. The `LIMIT` applies to tasks (before grouping), not to the number of groups.
+
+---
+
+## Combining commands
+
+Commands compose freely. Here are complete multi-command examples:
+
+**Table of overdue assignments sorted by urgency:**
+
+```dataview
+TABLE
+  due AS "Due Date",
+  due - date(today) AS "Overdue by",
+  priority AS "Priority"
+FROM #assignments
+WHERE due < date(today) AND !completed
+SORT priority DESC, due ASC
+LIMIT 25
+```
+
+**Grouped task list, showing the 10 oldest per-group:**
+
+```dataview
+TASK
+WHERE !completed
+SORT created ASC
+LIMIT 10
+GROUP BY file.link
+SORT rows.file.ctime ASC
+```
+
+**Literature notes expanded by author, filtered by a specific author's work:**
+
+```dataview
+TABLE L.text AS "My lists"
+FROM "Daily Notes"
+FLATTEN file.lists AS L
+WHERE contains(L.author, "Roberts")
+```
+
+**Contacts sorted by age, flattening a multi-value contacts field:**
+
+```dataview
+LIST rows.c
+WHERE typeof(contacts) = "array" AND contains(contacts, [[Mr. L]])
+SORT length(contacts)
+FLATTEN contacts AS c
+SORT link(c).age ASC
+```
+
+<AccordionGroup>
+  <Accordion title="Can I use FROM more than once?">
+    No. `FROM` can appear at most once per query, immediately after the query type. To combine multiple sources, use `AND`, `OR`, and `-` within a single `FROM` statement. For example: `FROM #tag1 OR #tag2`.
+  </Accordion>
+  <Accordion title="What does rows.file.link return after GROUP BY?">
+    After `GROUP BY`, `rows` is an array of all result objects in that group. `rows.file.link` uses Dataview's "swizzling" behavior to extract `file.link` from every element, returning an array of links. You can apply array functions like `sum()`, `average()`, or `length()` to `rows.<field>` arrays.
+  </Accordion>
+  <Accordion title="What is the difference between FLATTEN and using filter()?">
+    Both can narrow down list contents, but `FLATTEN` creates new rows — one per element — making subsequent `WHERE` conditions simpler. Using `filter()` as a column expression keeps one row per page but changes the value of a column. Use `FLATTEN` when you need to filter or sort by individual list elements; use `filter()` when you want to display a subset of a list within a single row.
+  </Accordion>
+</AccordionGroup>

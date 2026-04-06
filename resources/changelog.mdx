@@ -1,0 +1,224 @@
+---
+title: "Changelog"
+description: "Release history for the Obsidian Dataview plugin, including new features, bug fixes, and breaking changes."
+---
+
+This page lists notable releases of Dataview. For the full history, see the [CHANGELOG on GitHub](https://github.com/blacksmithgu/obsidian-dataview/blob/master/CHANGELOG.md).
+
+<Note>
+  Beta releases are marked with **(Beta)**. They are available via [BRAT](https://github.com/TfTHacker/obsidian42-brat) before being promoted to stable.
+</Note>
+
+---
+
+## 0.5.68
+
+- Many fixes to the documentation throughout the plugin.
+- Various fixes related to live preview rendering of lists (#2318 and related issues).
+- New functions documented and available: `unique()`, `display()`, and `firstvalue()`.
+- Added DOM information related to standalone inline fields.
+
+This is the first release maintained by @holroy. Thanks also to all contributors via PRs and issue reports.
+
+---
+
+## 0.5.67
+
+- Fixed inline rendering in reading view — thanks @reply2za.
+- Adds `sum()`, `avg()`, `min()`, and `max()` aggregate functions to data arrays — thanks @carlesalbasboix.
+- Adds CodeMirror configuration that syntax-highlights `dataviewjs` code blocks — thanks @mnaoumov.
+- Several documentation fixes included.
+
+---
+
+## 0.5.66
+
+Bugfix release. Corrects version comparison logic that was causing broken interactions with other Obsidian plugins.
+
+---
+
+## 0.5.65
+
+Maintenance release with rendering fixes and new utility functions.
+
+- Adds `hash(value)` for generating consistent, uniformly-distributed values from arbitrary inputs. Useful for creating "random" orderings that stay consistent across page refreshes — thanks @holroy.
+- Adds `slice(array, start, end?)` for slicing arrays, mirroring JavaScript's `Array.slice` — thanks @holroy.
+- Fixes several issues with rendering embeds inside Dataview views — thanks @GottZ.
+- Documentation improvements for tasks — thanks @holroy and @RaviOnline.
+
+---
+
+## 0.5.64
+
+Additional bug fixes for inline field rendering.
+
+---
+
+## 0.5.63
+
+- More bugfixes from @RyotaUshio for rendering Markdown paragraphs and other block types inside DataviewJS.
+
+---
+
+## 0.5.62
+
+- Several inline field rendering fixes from @RyotaUshio, including additional configuration options, fixing inline fields being incorrectly rendered inside code blocks, and other edge cases.
+
+---
+
+## 0.5.61
+
+- Fixes several bugs related to the new inline field rendering introduced in 0.5.60, including source mode rendering and date formatting — thanks @RyotaUshio.
+
+---
+
+## 0.5.60
+
+- Adds explicit visual rendering of inline fields in live preview, making them much more visually distinct from surrounding text — thanks @RyotaUshio.
+- Adds `PluginApi#evaluateInline(expression, path)` to the plugin API, which evaluates expressions as if executed from a given page — thanks @MarioRicalde.
+
+---
+
+## 0.5.59
+
+- Fixes a plugin startup failure on iOS caused by an esoteric regex incompatibility.
+
+---
+
+## 0.5.58
+
+- Negative durations are now rendered correctly.
+
+---
+
+## 0.5.57
+
+Maintenance patch bumping many internal dependency versions. Includes approximately 20 community-contributed pull requests adding new functions, fixing interactions with Obsidian properties, and other improvements.
+
+---
+
+## 0.5.56
+
+- Performance fixes for Obsidian 1.3+ due to API changes — thanks @kometenstaub.
+- Adds `flat(array)` for flattening nested arrays.
+- Adds `date(text, "format")` for parsing dates using arbitrary format strings — thanks @holroy.
+- Documentation cleanups — thanks @mocsa, @protofarer, @seanlzx, and @somidad.
+
+---
+
+## 0.5.55
+
+- Durations are now internationalized using Luxon's internationalization support.
+- Dataview views now render correctly inside Canvas and some other Obsidian contexts — thanks @GamerGirlandCo.
+
+---
+
+## 0.5.54
+
+- Regular list items in task views are now clickable (not just task lines) — thanks @LilaRest.
+
+---
+
+## 0.5.52
+
+Substantial documentation improvements — thanks @s-blu and @AB1908.
+
+- Adds ability to change the `dataviewjs` code block prefix for users concerned about accidental script execution — thanks @eyuelt.
+- Documents `task.visual` for customizing the display text of a task — thanks @sohanglal.
+- Fixes broken documentation links — thanks @Chouffy and @Daryl-Horton.
+- Swaps the tag-parsing regex to better match Obsidian's own parser — thanks @vrtmrz.
+- Adds `regextest(pattern, string)` for matching a pattern against part of a string — thanks @alexfertel.
+- File links now include section metadata — thanks @iamrecursion. This may cause slight visual changes in link views.
+
+---
+
+## 0.5.47
+
+Improves `date + duration` arithmetic behavior when either operand is null.
+
+---
+
+## 0.5.46
+
+- Fixes incorrect `file.cday` and `file.ctime` comparisons caused by the wrong timezone being applied.
+
+---
+
+## 0.5.45
+
+- Properly uses the GROUP BY field value as the group name in table headers.
+- Fixes table row highlighting in some themes.
+
+---
+
+## 0.5.42
+
+- Tag queries are now case-insensitive — thanks @AB1908.
+- Shift-clicking a link or task to open it in a new tab now works correctly on Mac — thanks @AB1908.
+- Additional emoji shorthands for task `finished` and `due` fields — thanks @AnnaKornfeldSimpson.
+- Custom date formats for task completions — thanks @mt-krainski.
+- Better handling of nested inline fields — thanks @gentlegiantJGC.
+- Numerous documentation fixes — thanks @AB1908 and @ooker777.
+
+---
+
+## 0.5.21
+
+Stable release of the previously beta 0.5.x series. Major changes from 0.4.x:
+
+- **React-based rendering.** Most views use React and no longer flicker when updating.
+- **Metadata caching.** Dataview caches metadata to IndexedDB (since 0.5.19), making subsequent vault loads nearly instant. Only plugin version upgrades trigger a full re-index.
+- **Per-task filtering.** The TASK view now filters at the task level rather than the page level, so `WHERE` clauses apply to individual tasks and their properties.
+- **New implicit fields.** `file.starred`, `file.lists`, and expanded `file.tasks` metadata are now available.
+- Approximately 30–40 bug fixes from the beta cycle.
+
+---
+
+## 0.4.23
+
+**The Task Update.** Major rework of how Dataview handles tasks and list items:
+
+- **Subtask support.** Queries now search all list items, including subtasks, not just root elements.
+- **Multiline support.** Dataview correctly renders and updates multi-line tasks.
+- **Immediate navigation.** Clicking a task in the task view navigates directly to its location in the source file.
+- **Grouping support.** `dv.taskList` now supports grouped data natively in DataviewJS.
+- Adds `DataArray#groupIn` for recursive grouping.
+- Adds `substring(string, start, end?)` for slicing strings.
+- All links are now normalized to full paths, fixing link comparison edge cases in DataviewJS.
+
+---
+
+## 0.4.22
+
+Performance improvements contributed by @pjeby that dramatically reduce background Dataview overhead and memory pressure.
+
+- Adds preliminary `CALENDAR` query type — renders a calendar view similar to the obsidian-calendar plugin.
+- Adds `date(sow)` and `date(eow)` shorthand for start and end of the current week.
+- Improves Dataview uninstall, disable, and reload behavior.
+
+---
+
+## 0.4.21
+
+Compatibility fixes for live preview mode in newer versions of Obsidian. Dataview live preview rendering is now functional.
+
+- Adds `date(yesterday)` shorthand.
+- Adds `dv.luxon` access in DataviewJS.
+- Adds `dv.duration()` for parsing duration values.
+- Fixes timezone parsing and rendering in Dataview dates.
+- Adds `meta(link)` for accessing metadata about a link object itself.
+
+---
+
+## 0.4.13
+
+- **Inline field rendering.** `[key:: value]` fields are now rendered with styled HTML in live preview. Use `(key:: value)` to render only the value.
+- **Task linking.** Tasks in task views now include a link back to the page or section where they are defined, making GROUP BY and in-context editing easier.
+- **DataviewJS security.** DataviewJS is now opt-in rather than opt-out. Re-enable it in Settings → Dataview if needed.
+
+---
+
+## 0.4.11
+
+- **Improved TASK queries.** Tasks can now be filtered, sorted, and grouped. `WHERE`, `SORT`, and `GROUP BY` now apply to task fields like `text`, `line`, and `completed`.
+- **Inline inline fields.** Adds support for mid-sentence inline fields using bracket or parenthesis syntax: `I rate this [rating:: 9]`.

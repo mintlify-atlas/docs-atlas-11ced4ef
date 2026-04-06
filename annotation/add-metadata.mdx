@@ -1,0 +1,169 @@
+---
+title: "Adding metadata to your notes"
+description: "Learn the three ways to annotate your Obsidian notes with queryable metadata: YAML frontmatter, inline fields, and implicit fields."
+---
+
+Dataview cannot query arbitrary prose. To filter, sort, and display content, that content needs to be **indexed** as structured data. You do this by adding **fields** — key-value pairs that Dataview reads and makes available in queries.
+
+There are three sources of fields on a note:
+
+- **Frontmatter** — YAML at the top of the file
+- **Inline fields** — `Key:: Value` syntax anywhere in the file
+- **Implicit fields** — data Dataview derives automatically (file name, dates, tags, links, etc.)
+
+## What is a field?
+
+A field is a **key** paired with a **value**. The value has a [data type](/annotation/types-of-metadata) — text, number, date, link, and so on — that controls how it sorts, filters, and renders in query output.
+
+You can add fields to a **note**, a **list item**, or a **task**. Frontmatter always applies to the entire note; inline fields can be scoped to a single list item or sentence.
+
+## Frontmatter
+
+Frontmatter is a block of YAML at the very top of a Markdown file, delimited by `---`. Obsidian parses it natively, and Dataview makes every key available as a field.
+
+```yaml
+---
+alias: "document"
+last-reviewed: 2021-08-17
+rating: 8
+reviewed: false
+thoughts:
+  rating: 8
+  reviewable: false
+---
+```
+
+Each key becomes a Dataview field with the type inferred from its value:
+
+- `alias` → **Text** (wrapped in quotes)
+- `last-reviewed` → **Date** (ISO 8601 format)
+- `rating` → **Number** (bare integer)
+- `reviewed` → **Boolean** (`true` or `false`)
+- `thoughts` → **Object** (nested YAML map)
+
+Query this note by any of those fields:
+
+```dataview
+LIST
+WHERE thoughts.rating = 8
+```
+
+<Tip>
+  Frontmatter is the best choice for structured, per-file metadata like status, dates, ratings, and categories. It is easy to edit with Obsidian's properties panel and works cleanly with templates.
+</Tip>
+
+## Inline fields
+
+Inline fields let you embed queryable metadata inside your note's prose, exactly where it is meaningful. Dataview parses them using a double-colon `::` separator.
+
+### Standalone line syntax
+
+If a field occupies its own line with no content before it, write it directly:
+
+```markdown
+Basic Field:: Some random value
+**Bold Field**:: Nice!
+```
+
+Everything after `::` up to the end of the line is the value.
+
+<Note>
+  Inline fields use a **double colon** `::`. YAML frontmatter uses a single colon `:`. Using only one colon in an inline field will not be recognized.
+</Note>
+
+### Bracket syntax
+
+To embed a field inside a sentence, or to put multiple fields on one line, wrap it in square brackets:
+
+```markdown
+I would rate this a [rating:: 9]! It was [mood:: acceptable].
+```
+
+This is also the **only way to annotate a specific list item or task** — frontmatter always applies to the whole page:
+
+```markdown
+- [ ] Send mail to David about the deadline [due:: 2022-04-05].
+- [x] Read the report [completed:: 2024-01-10].
+```
+
+### Parenthesis syntax (hidden key)
+
+Use parentheses instead of brackets to hide the key when the note is rendered in Reader mode:
+
+```markdown
+This will not show the (longKeyIDontNeedWhenReading:: key).
+```
+
+Renders as:
+
+```markdown
+This will not show the key.
+```
+
+The field is still fully indexed and queryable — it just does not appear in the rendered output.
+
+<Info>
+  You can freely mix frontmatter and inline fields in the same file. There is no need to commit to one approach.
+</Info>
+
+## Field names
+
+Dataview normalizes field names to make querying consistent. Given these fields in a single note:
+
+| Field as written | Sanitized key | Value | Type |
+|---|---|---|---|
+| `Basic Field` | `basic-field` | Some random value | Text |
+| `**Bold Field**` | `bold-field` | Nice! | Text |
+| `rating` | — | 9 | Number |
+| `mood` | — | acceptable | Text |
+| `due` | — | Date object for 2022-04-05 | Date |
+
+**Keys with spaces** are sanitized to all-lowercase with hyphens. In a query, either use the sanitized name (`basic-field`) or the `row["Basic Field"]` syntax. See [the FAQ](/resources/faq) for details.
+
+**Keys with capital letters** can be queried as-is or by their lowercase-only sanitized version, giving you consistent access regardless of how the key was capitalized in individual files.
+
+**Formatting tokens** (like `**` for bold) are stripped from the key. A bold key `**Status**` is indexed as `status`, allowing you to format it in the note without creating a separate field name.
+
+### Non-Latin characters and emoji
+
+Field names support all UTF-8 characters:
+
+```markdown
+Noël:: Un jeu de console
+クリスマス:: 家庭用ゲーム機
+[🎅:: a console game]
+[xmas🎄:: a console game]
+```
+
+<Warning>
+  Emoji in field names require the **bracket syntax**. Also be aware that the same emoji may use different code points across operating systems (e.g. Windows vs. Android), which can cause queries to miss matching fields.
+</Warning>
+
+## Implicit fields
+
+Even a completely bare note — no frontmatter, no inline fields — has a rich set of fields automatically provided by Dataview. These are called **implicit fields** and are collected under the `file` namespace.
+
+Examples:
+
+- `file.name` — the note's filename
+- `file.ctime` / `file.mtime` — creation and modification timestamps
+- `file.tags` / `file.etags` — all tags, including subtag breakdown
+- `file.outlinks` / `file.inlinks` — outgoing and incoming links
+- `file.tasks` / `file.lists` — all tasks and list items in the file
+
+The full reference is on the [metadata on pages](/annotation/metadata-pages) and [metadata on tasks and lists](/annotation/metadata-tasks) pages.
+
+<CardGroup cols={2}>
+  <Card title="Data types" icon="shapes" href="/annotation/types-of-metadata">
+    Understand how Dataview infers and uses field types
+  </Card>
+  <Card title="Page metadata" icon="file" href="/annotation/metadata-pages">
+    All implicit fields available on every page
+  </Card>
+  <Card title="Task metadata" icon="circle-check" href="/annotation/metadata-tasks">
+    Implicit fields for tasks and list items
+  </Card>
+  <Card title="Query types" icon="database" href="/queries/query-types">
+    Use your metadata in LIST, TABLE, TASK, and CALENDAR queries
+  </Card>
+</CardGroup>

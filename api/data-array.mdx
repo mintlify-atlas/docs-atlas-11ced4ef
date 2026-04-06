@@ -1,0 +1,490 @@
+---
+title: "DataArray"
+description: "Complete reference for the DataArray<T> type — the proxied, immutable array returned by most Dataview query methods."
+---
+
+`DataArray<T>` is the primary collection type in Dataview. It is a [proxied](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy) JavaScript array with an extended API for filtering, transforming, grouping, and aggregating data. Most Dataview query methods return a `DataArray`.
+
+All transformation methods return a **new** `DataArray` — the original is never mutated (except for `mutate()` and `sortInPlace()`, which are explicitly mutable).
+
+## Creation
+
+<AccordionGroup>
+  <Accordion title="DataArray.wrap(arr, settings)">
+    Wraps a plain JavaScript array into a `DataArray`. If the input is already a `DataArray`, it is returned unchanged.
+
+    **Signature:** `DataArray.wrap<T>(arr: T[] | DataArray<T>, settings: QuerySettings): DataArray<T>`
+
+    This is the static factory used internally. In DataviewJS scripts you will normally use `dv.array()` instead.
+  </Accordion>
+
+  <Accordion title="DataArray.from(iterable, settings)">
+    Creates a `DataArray` from any iterable object (arrays, Sets, Maps, generators, etc.). If the input is already a `DataArray`, it is returned unchanged.
+
+    **Signature:** `DataArray.from<T>(raw: Iterable<T>, settings: QuerySettings): DataArray<T>`
+  </Accordion>
+
+  <Accordion title="dv.array(value)">
+    The user-facing constructor available in DataviewJS. Converts a plain JavaScript array, a single value, or an existing `DataArray` into a `DataArray`. If the value is already a `DataArray`, it is returned as-is.
+
+    **Signature:** `dv.array(value: unknown): DataArray<any>`
+
+    ```javascript
+    dv.array([1, 2, 3])           // DataArray [1, 2, 3]
+    dv.array("hello")             // DataArray ["hello"]
+    dv.array(dv.pages("#book"))   // returned unchanged
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Access
+
+### `.length`
+
+The number of elements in the array.
+
+```javascript
+dv.pages("#book").length  // total book count
+```
+
+### `.values`
+
+The underlying plain JavaScript array. Prefer calling `.array()` to get a copy.
+
+### Numeric indexing
+
+Access elements by index like a regular array:
+
+```javascript
+const pages = dv.pages("#book");
+pages[0]        // first page object
+pages[pages.length - 1]   // last page object
+```
+
+### Field swizzling
+
+Accessing a named property on a `DataArray` automatically maps every element to that property and flattens array-valued fields. This is called "swizzling":
+
+```javascript
+dv.pages().file.name           // DataArray of all file names
+dv.pages("#book").genres       // flat DataArray of all genre values (arrays expanded)
+dv.pages().file.tags           // flat DataArray of every tag across all files
+```
+
+<Note>
+Swizzling silently drops `undefined` and `null` values. Elements without the requested field are excluded from the result.
+</Note>
+
+### `.array()`
+
+Convert to a plain JavaScript array. Use this when interoperating with APIs that do not accept `DataArray`.
+
+```javascript
+const names = dv.pages("#book").file.name.array();
+// names is now a plain string[]
+```
+
+## Filtering
+
+<AccordionGroup>
+  <Accordion title=".where(predicate)">
+    Filter the array to elements for which `predicate` returns `true`. Alias: `.filter()`.
+
+    **Signature:** `where(predicate: (elem: T, index: number, arr: T[]) => boolean): DataArray<T>`
+
+    <ParamField path="predicate" type="function" required>
+      A function receiving the current element, its index, and the underlying array. Return `true` to include the element.
+    </ParamField>
+
+    ```javascript
+    dv.pages("#book").where(b => b.rating > 7)
+    dv.pages("#project").where(p => p.status === "active")
+    ```
+  </Accordion>
+
+  <Accordion title=".filter(predicate)">
+    Alias for `.where()`. Provided for developers who prefer standard JavaScript array semantics.
+
+    ```javascript
+    dv.pages("#book").filter(b => b.rating >= 8)
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Transformation
+
+<AccordionGroup>
+  <Accordion title=".map(f)">
+    Apply a function to each element and return a new `DataArray` of the results.
+
+    **Signature:** `map<U>(f: (elem: T, index: number, arr: T[]) => U): DataArray<U>`
+
+    ```javascript
+    dv.pages("#book").map(b => b.file.name)        // DataArray of names
+    dv.pages("#book").map(b => [b.file.link, b.rating])  // DataArray of [link, rating] pairs
+    ```
+  </Accordion>
+
+  <Accordion title=".flatMap(f)">
+    Apply a function to each element where the function returns an array, then flatten all results into a single `DataArray`. Elements where the function returns an empty array are excluded.
+
+    **Signature:** `flatMap<U>(f: (elem: T, index: number, arr: T[]) => U[]): DataArray<U>`
+
+    ```javascript
+    // Collect all outlinks from all project pages
+    dv.pages("#project").flatMap(p => p.file.outlinks.array())
+    ```
+  </Accordion>
+
+  <Accordion title=".mutate(f)">
+    Mutably apply a function to each element in the array. The **same** `DataArray` instance is returned so you can chain further calls. Unlike other methods, this modifies elements in-place.
+
+    **Signature:** `mutate(f: (elem: T, index: number, arr: T[]) => void): DataArray<T>`
+
+    ```javascript
+    // Add a computed field to each page object before rendering
+    dv.pages("#task")
+      .mutate(p => p._overdue = p.due < DateTime.now())
+      .where(p => p._overdue)
+    ```
+
+    <Warning>
+      `mutate()` modifies the elements in the underlying array directly. Use with care; prefer `.map()` when immutability matters.
+    </Warning>
+  </Accordion>
+
+  <Accordion title=".limit(count)">
+    Return a new `DataArray` containing at most `count` elements from the start.
+
+    **Signature:** `limit(count: number): DataArray<T>`
+
+    ```javascript
+    dv.pages("#book").sort(b => b.rating, "desc").limit(5)  // top 5 books
+    ```
+  </Accordion>
+
+  <Accordion title=".slice(start?, end?)">
+    Return a slice of the array. `start` defaults to `0`; `end` defaults to the end of the array.
+
+    **Signature:** `slice(start?: number, end?: number): DataArray<T>`
+
+    ```javascript
+    dv.pages().slice(10, 20)  // elements 10–19
+    ```
+  </Accordion>
+
+  <Accordion title=".concat(other)">
+    Concatenate another iterable (array, `DataArray`, Set, etc.) onto this array and return a new `DataArray`.
+
+    **Signature:** `concat(other: Iterable<T>): DataArray<T>`
+
+    ```javascript
+    const books = dv.pages("#book");
+    const articles = dv.pages("#article");
+    const all = books.concat(articles);
+    ```
+  </Accordion>
+
+  <Accordion title=".to(key)">
+    Map every element to the value at the named key, then flatten the results. Array-valued fields are expanded into individual elements. `undefined`/`null` values are dropped.
+
+    **Signature:** `to(key: string): DataArray<any>`
+
+    Equivalent to the automatic swizzling triggered by property access (`array.fieldName`).
+
+    ```javascript
+    dv.pages("#book").to("genres")  // flat list of all genre strings
+    // Same as:
+    dv.pages("#book").genres
+    ```
+  </Accordion>
+
+  <Accordion title=".into(key)">
+    Like `.to()`, but does **not** flatten array-valued fields. Each element's value is pushed as a single entry (arrays are kept intact).
+
+    **Signature:** `into(key: string): DataArray<any>`
+
+    ```javascript
+    dv.pages("#book").into("genres")  // DataArray of genre arrays, one per book
+    ```
+  </Accordion>
+
+  <Accordion title=".expand(key)">
+    Recursively walk the tree structure defined by `key`, flattening it into a flat `DataArray`. Useful for hierarchical data such as tasks with subtasks.
+
+    **Signature:** `expand(key: string): DataArray<any>`
+
+    ```javascript
+    // Flatten all tasks and their subtasks into a single list
+    dv.pages("#project").file.tasks.expand("subtasks")
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Sorting
+
+<AccordionGroup>
+  <Accordion title=".sort(key?, direction?, comparator?)">
+    Return a new sorted `DataArray`. This is **immutable** — the original is not modified.
+
+    **Signature:** `sort<U>(key?: (elem: T, index: number, arr: T[]) => U, direction?: "asc" | "desc", comparator?: (a: U, b: U) => number): DataArray<T>`
+
+    <ParamField path="key" type="function">
+      A function that extracts the sort key from each element. Defaults to the identity function (sort elements directly).
+    </ParamField>
+    <ParamField path="direction" type='"asc" | "desc"'>
+      Sort direction. Defaults to `"asc"`.
+    </ParamField>
+    <ParamField path="comparator" type="function">
+      A custom comparator function. Defaults to Dataview's built-in comparator.
+    </ParamField>
+
+    ```javascript
+    dv.pages("#book").sort(b => b.rating, "desc")
+    dv.pages("#book").sort(b => b.file.name)           // ascending by name
+    dv.pages("#book").sort(b => b["time-read"], "asc") // ascending by date field
+    ```
+  </Accordion>
+
+  <Accordion title=".sortInPlace(key?, direction?, comparator?)">
+    Sort the array **in place** (mutates the underlying array). Returns `this` for chaining. Slightly more performant than `.sort()` when you do not need the original order.
+
+    **Signature:** `sortInPlace<U>(key?: (v: T) => U, direction?: "asc" | "desc", comparator?: (a: U, b: U) => number): DataArray<T>`
+
+    <Warning>
+      `sortInPlace()` mutates the array. Only use it when performance is a genuine concern and you do not need the original ordering preserved.
+    </Warning>
+
+    ```javascript
+    const pages = dv.array(someList);
+    pages.sortInPlace(p => p.name);
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Grouping
+
+<AccordionGroup>
+  <Accordion title=".groupBy(key, comparator?)">
+    Group elements by the value returned by `key`. Returns a `DataArray` of `{ key, rows }` objects, where `rows` is a `DataArray` of the matching elements.
+
+    **Signature:** `groupBy<U>(key: (elem: T, index: number, arr: T[]) => U, comparator?: (a: U, b: U) => number): DataArray<{ key: U; rows: DataArray<T> }>`
+
+    ```javascript
+    // Group books by genre
+    for (let group of dv.pages("#book").groupBy(b => b.genre)) {
+      dv.header(3, group.key);
+      dv.table(
+        ["Title", "Rating"],
+        group.rows.map(b => [b.file.link, b.rating])
+      );
+    }
+    ```
+  </Accordion>
+
+  <Accordion title=".groupIn(key, comparator?)">
+    If the array is already grouped (i.e., contains `{ key, rows }` objects), group recursively within each existing group. If not yet grouped, behaves like `groupBy()`. Useful for multi-level grouping built top-down.
+
+    **Signature:** `groupIn<U>(key: (elem: LowestKey<T>, index: number, arr: LowestKey<T>[]) => U): DataArray<Ingrouped<U, T>>`
+
+    ```javascript
+    // First group by genre, then by author within each genre
+    dv.pages("#book")
+      .groupBy(b => b.genre)
+      .groupIn(b => b.author)
+    ```
+  </Accordion>
+
+  <Accordion title=".distinct(key?, comparator?)">
+    Return only the distinct elements. If `key` is provided, elements with the same key value are deduplicated (keeping the first occurrence).
+
+    **Signature:** `distinct<U>(key?: (elem: T, index: number, arr: T[]) => U, comparator?: (a: U, b: U) => number): DataArray<T>`
+
+    ```javascript
+    // Unique genres across all books
+    dv.pages("#book").distinct(b => b.genre)
+
+    // Deduplicate plain values
+    dv.array(["a", "b", "a", "c"]).distinct()
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Searching and testing
+
+<AccordionGroup>
+  <Accordion title=".find(predicate)">
+    Return the first element for which `predicate` returns `true`, or `undefined` if none match.
+
+    ```javascript
+    dv.pages("#book").find(b => b.rating === 10)
+    ```
+  </Accordion>
+
+  <Accordion title=".findIndex(predicate, fromIndex?)">
+    Return the index of the first matching element, or `-1` if none match.
+
+    ```javascript
+    dv.pages("#book").findIndex(b => b.rating >= 9)
+    ```
+  </Accordion>
+
+  <Accordion title=".indexOf(element, fromIndex?)">
+    Return the index of the first element equal to `element` (using Dataview's comparator), or `-1` if not found.
+
+    ```javascript
+    const arr = dv.array([1, 2, 3, 2]);
+    arr.indexOf(2)  // 1
+    ```
+  </Accordion>
+
+  <Accordion title=".includes(element)">
+    Return `true` if the array contains `element`.
+
+    ```javascript
+    dv.pages("#book").file.name.includes("Dune")
+    ```
+  </Accordion>
+
+  <Accordion title=".every(predicate)">
+    Return `true` if `predicate` is true for **all** elements.
+
+    ```javascript
+    dv.pages("#book").every(b => b.rating !== undefined)
+    ```
+  </Accordion>
+
+  <Accordion title=".some(predicate)">
+    Return `true` if `predicate` is true for **at least one** element.
+
+    ```javascript
+    dv.pages("#project").some(p => p.status === "overdue")
+    ```
+  </Accordion>
+
+  <Accordion title=".none(predicate)">
+    Return `true` if `predicate` is `false` for **all** elements (i.e., no element satisfies it).
+
+    ```javascript
+    dv.pages("#book").none(b => b.rating < 5)
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Aggregation
+
+<AccordionGroup>
+  <Accordion title=".sum()">
+    Calculate the sum of all numeric elements in the array.
+
+    **Returns:** `number`
+
+    ```javascript
+    dv.pages("#book").map(b => b.rating).sum()
+    ```
+  </Accordion>
+
+  <Accordion title=".avg()">
+    Calculate the average of all numeric elements.
+
+    **Returns:** `number`
+
+    ```javascript
+    const avgRating = dv.pages("#book").map(b => b.rating).avg();
+    dv.paragraph(`Average rating: ${avgRating.toFixed(1)}`);
+    ```
+  </Accordion>
+
+  <Accordion title=".min()">
+    Return the minimum numeric value in the array.
+
+    **Returns:** `number`
+
+    ```javascript
+    dv.pages("#book").map(b => b.rating).min()
+    ```
+  </Accordion>
+
+  <Accordion title=".max()">
+    Return the maximum numeric value in the array.
+
+    **Returns:** `number`
+
+    ```javascript
+    dv.pages("#book").map(b => b.rating).max()
+    ```
+  </Accordion>
+
+  <Accordion title=".first() / .last()">
+    Return the first or last element. Returns `undefined` if the array is empty.
+
+    ```javascript
+    dv.pages("#book").sort(b => b.file.ctime).first()   // oldest book note
+    dv.pages("#book").sort(b => b.file.mtime).last()    // most recently modified
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Iteration
+
+<AccordionGroup>
+  <Accordion title=".forEach(f)">
+    Run a side-effect function on each element. Returns `void`. Use `.map()` when you need the results.
+
+    ```javascript
+    dv.pages("#project").forEach(p => console.log(p.file.path));
+    ```
+  </Accordion>
+
+  <Accordion title="for...of loop">
+    `DataArray` is iterable. You can use it directly in `for...of` loops:
+
+    ```javascript
+    for (const page of dv.pages("#book")) {
+      dv.header(3, page.file.name);
+      dv.paragraph(page.summary ?? "No summary.");
+    }
+    ```
+  </Accordion>
+
+  <Accordion title=".join(sep?)">
+    Convert every element to a string and join them with `sep` (defaults to `", "`).
+
+    ```javascript
+    dv.pages("#book").file.name.join(" | ")
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Chaining examples
+
+DataArray methods are designed to be chained. Each method returns a new `DataArray`, so you can build complex queries in a single expression:
+
+```javascript
+// Top 3 highest-rated books published after 2010, shown as a table
+dv.table(
+  ["Book", "Year", "Rating"],
+  dv.pages("#book")
+    .where(b => b.year > 2010)
+    .sort(b => b.rating, "desc")
+    .limit(3)
+    .map(b => [b.file.link, b.year, b.rating])
+)
+```
+
+```javascript
+// All unique authors from books rated 8 or higher, sorted alphabetically
+dv.pages("#book")
+  .where(b => b.rating >= 8)
+  .distinct(b => b.author)
+  .sort(b => b.author)
+  .file.name
+```
+
+```javascript
+// Group projects by status, render a header + list for each group
+for (const group of dv.pages("#project").groupBy(p => p.status)) {
+  dv.header(3, group.key ?? "No status");
+  dv.list(group.rows.file.link);
+}
+```

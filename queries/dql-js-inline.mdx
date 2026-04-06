@@ -1,0 +1,217 @@
+---
+title: "DQL, JS, and inline queries"
+description: "Four ways to query your Obsidian vault with Dataview: DQL code blocks, inline DQL, DataviewJS code blocks, and inline JS."
+---
+
+Dataview gives you four ways to query and display vault data, all written directly in your Markdown notes and updated live as your vault changes. Choose the approach that matches how much power you need and how comfortable you are with JavaScript.
+
+<Tabs>
+  <Tab title="DQL">
+    A SQL-like query language. Covers most use cases with no programming required.
+  </Tab>
+  <Tab title="Inline DQL">
+    Embed a single computed value inline in prose. Same expressions as DQL, no code block needed.
+  </Tab>
+  <Tab title="DataviewJS">
+    Full JavaScript with access to the Dataview API. Enables arbitrary logic, custom rendering, and complex queries.
+  </Tab>
+  <Tab title="Inline JS">
+    Embed a computed JS value inline in prose. Has full API access, unlike inline DQL.
+  </Tab>
+</Tabs>
+
+## Dataview Query Language (DQL)
+
+DQL is Dataview's core query language. It resembles SQL but executes top-to-bottom as a pipeline of commands rather than as a single declarative statement. A DQL query selects a [query type](/queries/query-types) that determines the output format, optionally narrows the source with `FROM`, and then pipes results through any number of [data commands](/queries/data-commands).
+
+Write a DQL query inside a fenced code block using `dataview` as the language identifier:
+
+````markdown
+```dataview
+TABLE rating AS "Rating", summary AS "Summary"
+FROM #games
+SORT rating DESC
+```
+````
+
+<Warning>
+  Use backticks (`` ` ``) to open and close the code block — not apostrophes (`'`) or curly quotes. The three characters on each side must be identical backticks.
+</Warning>
+
+### When to use DQL
+
+- You want to list, table, task, or calendar views of your notes.
+- Your filtering and sorting logic can be expressed without custom rendering.
+- You want queries that are easy to read, share, and maintain.
+
+### A complete example
+
+````markdown
+```dataview
+TABLE
+  author AS "Author",
+  date AS "Published",
+  rating AS "Rating"
+FROM #book
+WHERE rating >= 4
+SORT rating DESC
+LIMIT 20
+```
+````
+
+This query finds every note tagged `#book`, keeps only those with a rating of 4 or higher, sorts them by rating descending, and limits output to 20 rows.
+
+<Note>
+  If you are familiar with SQL, DQL differs in important ways — most notably that every line is a separate command executed in order, and you can have multiple `WHERE` or `SORT` commands. See [differences from SQL](/queries/data-commands) for details.
+</Note>
+
+---
+
+## Inline DQL
+
+Inline DQL lets you embed **exactly one computed value** anywhere inside a paragraph, heading, or list item. Instead of a code block, use an inline code span with the `=` prefix:
+
+```markdown
+`= expression`
+```
+
+The prefix is configurable. You can change `=` to `dv:`, `~`, or any other token in **Settings → Dataview → Codeblock Settings → Inline Query Prefix**.
+
+### Accessing the current page
+
+Use `this.` to read fields from the note the inline query lives in, and `[[PageName]].` to read fields from any other note by its link:
+
+```markdown
+This note is called `= this.file.name`.
+Last modified: `= this.file.mtime`.
+Status: `= this.status`.
+
+See also: `= [[Project Log]].file.name` (last updated `= [[Project Log]].file.mtime`).
+```
+
+### Practical inline examples
+
+Inline DQL is useful for mixing live data into prose naturally:
+
+```markdown
+Today is `= date(today)` — `= [[Exams]].deadline - date(today)` until exams!
+```
+
+```markdown
+Assignment due in `= this.due - date(today)`.
+Final paper due in `= [[Computer Science Theory]].due - date(today)`.
+```
+
+```markdown
+🏃 Goal reached? `= choice(this.steps > 10000, "YES!", "**No**, get moving!")`
+```
+
+```markdown
+You have `= length(filter(link(dateformat(date(today), "yyyy-MM-dd")).file.tasks, (t) => !t.completed))` tasks left today.
+```
+
+### What you can use in inline DQL
+
+Inline DQL supports all [expressions](/reference/expressions), [literals](/reference/literals), and [functions](/reference/functions). It does **not** support query types (`LIST`, `TABLE`, etc.) or data commands (`WHERE`, `SORT`, etc.) — those belong in code block queries.
+
+<Tip>
+  Inline DQL always produces a single value. If an expression returns a list, Dataview renders the list inline. If you need a full list or table, use a DQL code block instead.
+</Tip>
+
+---
+
+## DataviewJS
+
+DataviewJS gives you the full JavaScript runtime plus Dataview's JavaScript API, exposed through the `dv` variable. You can query pages, render tables, headers, lists, and task views, and implement any logic JavaScript supports.
+
+Write a DataviewJS query inside a fenced code block using `dataviewjs` as the language identifier:
+
+````markdown
+```dataviewjs
+let pages = dv.pages("#books and -#books/finished")
+  .where(b => b.rating >= 7);
+
+for (let group of pages.groupBy(b => b.genre)) {
+  dv.header(3, group.key);
+  dv.list(group.rows.file.name);
+}
+```
+````
+
+### When to use DataviewJS
+
+- You need custom rendering (HTML, conditional formatting, nested structures).
+- Your query logic requires iteration, branching, or data transformation that DQL expressions cannot express.
+- You want to call Dataview API methods directly, such as `dv.table()`, `dv.taskList()`, or `dv.execute()`.
+
+### A complete example
+
+````markdown
+```dataviewjs
+// Show a table of books grouped by genre, sorted by rating
+const books = dv.pages("#book").sort(b => b.rating, "desc");
+
+for (const group of books.groupBy(b => b.genre)) {
+  dv.header(3, group.key ?? "Unclassified");
+  dv.table(
+    ["Title", "Author", "Rating"],
+    group.rows.map(b => [b.file.link, b.author, b.rating])
+  );
+}
+```
+````
+
+For full API documentation, see the [DataviewJS API reference](/api/code-reference) and [code examples](/api/code-examples).
+
+<Warning>
+  DataviewJS has access to your file system. Be cautious when running JS queries written by others, especially from sources that are not publicly reviewed through the Obsidian community.
+</Warning>
+
+---
+
+## Inline DataviewJS
+
+Inline DataviewJS embeds a computed JavaScript value directly in prose using the `$=` prefix:
+
+```markdown
+`$= dv.current().file.mtime`
+```
+
+You can change `$=` to another token in **Settings → Dataview → Codeblock Settings → Javascript Inline Query Prefix**.
+
+### Differences from inline DQL
+
+Unlike inline DQL, inline DataviewJS has full API access — the same `dv` object available in `dataviewjs` code blocks. This means an inline JS expression can query across the entire vault and return complex values, not just fields from the current page.
+
+```markdown
+Pages tagged #project: `$= dv.pages("#project").length`
+```
+
+```markdown
+Last modified file: `$= dv.pages().sort(p => p.file.mtime, "desc").first().file.link`
+```
+
+The result should be a JavaScript value (string, number, date, link, array, etc.). Dataview renders it automatically.
+
+---
+
+## Choosing the right approach
+
+| Approach | Output | Requires JS | Vault-wide queries | Inline in prose |
+|---|---|---|---|---|
+| DQL code block | List, table, task, calendar | No | Yes | No |
+| Inline DQL | Single value | No | No (current page + linked pages) | Yes |
+| DataviewJS code block | Anything | Yes | Yes | No |
+| Inline DataviewJS | Single value | Yes | Yes | Yes |
+
+<AccordionGroup>
+  <Accordion title="Can I mix DQL and DataviewJS in the same note?">
+    Yes. Each code block is independent. You can have a `dataview` block, a `dataviewjs` block, and inline queries all in the same note — they are evaluated separately and do not share state.
+  </Accordion>
+  <Accordion title="Can inline DQL query multiple pages?">
+    Inline DQL is limited to expressions, not query commands. You can reference fields on the current page (`this.*`) or a specific linked page (`[[Name]].*`), but you cannot run a `FROM` query inline. Use a DataviewJS inline query (`$=`) if you need to aggregate data from multiple pages inline.
+  </Accordion>
+  <Accordion title="Why isn't my inline query rendering?">
+    Check that you are using the correct prefix (`=` for DQL, `$=` for JS) and that the Dataview plugin is enabled. If you changed the prefix in settings, the old prefix will no longer work. Also confirm you are using backticks, not apostrophes.
+  </Accordion>
+</AccordionGroup>

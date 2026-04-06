@@ -1,0 +1,824 @@
+---
+title: "Functions"
+description: "Complete reference for all built-in DQL functions, organized by category."
+---
+
+Functions are [expressions](/reference/expressions) that take arguments and return a new value. They follow the form:
+
+```
+functionname(arg1, arg2, ...)
+```
+
+Arguments are themselves expressions — you can pass literals, field references, or nested function calls. Optional parameters are shown in square brackets: `link(path, [display])`.
+
+## Function vectorization
+
+Most functions automatically handle lists. If you pass a list where a scalar is expected, the function is applied to each element and a list is returned.
+
+```js
+lower("YES")           = "yes"
+lower(["YES", "NO"])   = ["yes", "no"]
+
+replace("yes", "e", "a")              = "yas"
+replace(["yes", "ree"], "e", "a")     = ["yas", "raa"]
+```
+
+---
+
+## Constructors
+
+Functions that create new values.
+
+<AccordionGroup>
+
+<Accordion title="object(key1, value1, ...)">
+Creates a new object from alternating key-value pairs. Keys must be strings.
+
+```js
+object()                          // empty object
+object("a", 6)                    // { a: 6 }
+object("a", 4, "c", "yes")        // { a: 4, c: "yes" }
+```
+</Accordion>
+
+<Accordion title="list(value1, value2, ...)">
+Creates a new list. `array` is an accepted alias.
+
+```js
+list()                    // empty list
+list(1, 2, 3)             // [1, 2, 3]
+array("a", "b", "c")      // ["a", "b", "c"]
+```
+</Accordion>
+
+<Accordion title="date(any)">
+Parses a date from a string, an existing date, or a link object. Returns `null` on failure.
+
+```js
+date("2020-04-18")           // April 18th, 2020
+date("2024-09-20T20:17")     // September 20th, 2024 at 20:17
+date([[2021-04-16]])         // date from page title
+date("invalid")              // null
+```
+
+**With a format string:** `date(text, format)` parses text using a [Luxon format string](https://moment.github.io/luxon/#/formatting?id=table-of-tokens).
+
+```js
+date("12/31/2022", "MM/dd/yyyy")   // December 31st, 2022
+date("210313", "yyMMdd")           // March 13th, 2021
+date("946778645000", "x")          // January 2nd, 2000 at 03:04:05
+```
+</Accordion>
+
+<Accordion title="dur(any)">
+Parses a duration from a string or passes through an existing duration. Returns `null` on failure.
+
+```js
+dur("8 minutes")                  // 8 minutes
+dur("8 minutes, 4 seconds")       // 8 minutes and 4 seconds
+dur(dur("8 minutes"))             // 8 minutes (pass-through)
+```
+
+See [duration literals](/reference/literals#durations) for the full list of accepted unit names.
+</Accordion>
+
+<Accordion title="number(string)">
+Extracts the first number from a string. Returns `null` if no number is found.
+
+```js
+number("18 years")    // 18
+number(34)            // 34
+number("hmm")         // null
+```
+</Accordion>
+
+<Accordion title="string(any)">
+Converts any value to a string representation. Useful for coercing dates, durations, and numbers for string operations.
+
+```js
+string(18)                    // "18"
+string(dur("8 hours"))        // "8 hours"
+string(date("2021-08-15"))    // "August 15th, 2021"
+```
+</Accordion>
+
+<Accordion title="link(path, [display])">
+Creates an internal link to the given file path or name. The optional second argument sets the display text.
+
+```js
+link("Hello")              // [[Hello]]
+link("Hello", "Goodbye")   // [[Hello|Goodbye]]
+```
+</Accordion>
+
+<Accordion title="embed(link, [embed?])">
+Converts a link to an embedded link (prefixed with `!`). Passing `false` as the second argument removes the embed flag.
+
+```js
+embed(link("Hello.png"))          // ![[Hello.png]] — renders as image
+embed(link("Note"), false)        // [[Note]] — strip embed flag
+```
+</Accordion>
+
+<Accordion title="elink(url, [display])">
+Creates an external hyperlink. The optional second argument sets the display text.
+
+```js
+elink("https://obsidian.md")               // link to obsidian.md
+elink("https://obsidian.md", "Obsidian")   // displays as "Obsidian"
+```
+</Accordion>
+
+<Accordion title="typeof(any)">
+Returns the type name of any value as a string. Useful for type-safe comparisons.
+
+```js
+typeof(8)                  // "number"
+typeof("text")             // "string"
+typeof([1, 2, 3])          // "array"
+typeof({ a: 1 })           // "object"
+typeof(date("2020-01-01")) // "date"
+typeof(dur("8 minutes"))   // "duration"
+typeof([[My Note]])        // "link"
+typeof(true)               // "boolean"
+typeof(null)               // "null"
+```
+
+```dataview
+TASK
+WHERE typeof(due) = "date" AND due <= date(today)
+```
+</Accordion>
+
+</AccordionGroup>
+
+---
+
+## Numeric
+
+<AccordionGroup>
+
+<Accordion title="round(number, [digits])">
+Rounds a number to the specified number of decimal places. Rounds to the nearest integer when `digits` is omitted.
+
+```js
+round(16.555555)      // 17
+round(16.555555, 2)   // 16.56
+round(-3.7)           // -4
+```
+</Accordion>
+
+<Accordion title="trunc(number)">
+Removes the fractional part, rounding toward zero.
+
+```js
+trunc(12.937)     // 12
+trunc(-93.333)    // -93
+trunc(-0.8)       // 0
+```
+</Accordion>
+
+<Accordion title="floor(number)">
+Rounds down to the largest integer less than or equal to the number. Negative numbers become more negative.
+
+```js
+floor(12.937)    // 12
+floor(-93.333)   // -94
+floor(-0.8)      // -1
+```
+</Accordion>
+
+<Accordion title="ceil(number)">
+Rounds up to the smallest integer greater than or equal to the number. Negative numbers become less negative.
+
+```js
+ceil(12.937)    // 13
+ceil(-93.333)   // -93
+ceil(-0.8)      // 0
+```
+</Accordion>
+
+<Accordion title="min(a, b, ...) / min(array)">
+Returns the minimum of the provided arguments, or the minimum element of an array.
+
+```js
+min(1, 2, 3)         // 1
+min([1, 2, 3])       // 1
+min("a", "ab")       // "a"
+```
+</Accordion>
+
+<Accordion title="max(a, b, ...) / max(array)">
+Returns the maximum of the provided arguments, or the maximum element of an array.
+
+```js
+max(1, 2, 3)         // 3
+max([1, 2, 3])       // 3
+max("a", "ab")       // "ab"
+```
+</Accordion>
+
+<Accordion title="sum(array)">
+Sums all values in an array. Returns `null` for an empty array. Use `nonnull()` to strip null values before summing.
+
+```js
+sum([1, 2, 3])                   // 6
+sum([])                          // null
+sum(nonnull([null, 1, 8]))       // 9
+```
+</Accordion>
+
+<Accordion title="product(array)">
+Multiplies all values in an array. Returns `null` for an empty array.
+
+```js
+product([1, 2, 3])                      // 6
+product([])                             // null
+product(nonnull([null, 1, 2, 4]))       // 8
+```
+</Accordion>
+
+<Accordion title="average(array)">
+Computes the mean of all values in an array. Returns `null` for an empty array.
+
+```js
+average([1, 2, 3])                       // 2
+average([])                              // null
+average(nonnull([null, 1, 2]))           // 1.5
+```
+</Accordion>
+
+<Accordion title="minby(array, function)">
+Returns the element of an array that produces the minimum value when passed through the provided function.
+
+```js
+minby([1, 2, 3], (k) => k)            // 1
+minby([1, 2, 3], (k) => 0 - k)        // 3
+
+// Find the task with the earliest due date
+minby(file.tasks, (t) => t.due)
+```
+</Accordion>
+
+<Accordion title="maxby(array, function)">
+Returns the element of an array that produces the maximum value when passed through the provided function.
+
+```js
+maxby([1, 2, 3], (k) => k)            // 3
+maxby([1, 2, 3], (k) => 0 - k)        // 1
+
+// Find the task with the latest due date
+maxby(file.tasks, (t) => t.due)
+```
+</Accordion>
+
+<Accordion title="reduce(array, operator)">
+Folds an array into a single value using the given operator. Valid operators are `"+"`, `"-"`, `"*"`, `"/"`, `"&"`, and `"|"`. Using `"+"` and `"*"` is equivalent to `sum()` and `product()`; `"&"` and `"|"` match `all()` and `any()`.
+
+```js
+reduce([100, 20, 3], "-")    // 77
+reduce([200, 10, 2], "/")    // 10
+reduce(["⭐", 3], "*")       // "⭐⭐⭐"
+```
+
+You can also pass a two-argument lambda instead of an operator string:
+
+```js
+reduce([1, 2, 3, 4], (a, b) => a + b)    // 10
+```
+</Accordion>
+
+</AccordionGroup>
+
+---
+
+## Objects, arrays, and strings
+
+<AccordionGroup>
+
+<Accordion title="contains(object|list|string, value)">
+Checks whether the container holds the given value. Behavior depends on type:
+
+- **Object**: checks whether the key exists
+- **List**: checks whether any element equals the value (recursive for nested arrays)
+- **String**: checks whether the value is a substring
+
+This function is case-sensitive.
+
+```js
+contains(file, "ctime")              // true
+contains(list(1, 2, 3), 3)          // true
+contains("hello", "lo")             // true
+contains("Hello", "lo")             // true
+contains("Hello", "Lo")             // false
+```
+</Accordion>
+
+<Accordion title="icontains(object|list|string, value)">
+Case-insensitive version of `contains()`.
+
+```js
+icontains("Hello", "lo")    // true
+icontains("Hello", "LO")    // true
+```
+</Accordion>
+
+<Accordion title="econtains(object|list|string, value)">
+"Exact contains" — does not search recursively into nested structures.
+
+- **String**: same behavior as `contains()`
+- **List**: checks whether any element is exactly equal to the value (no partial match for strings)
+- **Object**: checks whether the exact key name exists (does not check values or nested objects)
+
+```js
+econtains("Hello", "Lo")                               // false
+econtains("Hello", "lo")                               // true
+econtains(["these", "are", "words"], "word")           // false
+econtains(["these", "are", "words"], "words")          // true
+econtains({ key: "value" }, "key")                     // true
+econtains({ key: "value" }, "value")                   // false
+```
+</Accordion>
+
+<Accordion title="containsword(list|string, value)">
+Checks for an exact whole-word match. Case-insensitive.
+
+- **String**: returns `true` if the word is present as a complete word (word boundary to word boundary)
+- **List**: returns a list of booleans, one per element
+
+```js
+containsword("Hello there!", "hello")         // true
+containsword("Hello there chaps!", "chap")    // false — partial match
+containsword("Hello there chaps!", "chaps")   // true
+
+// With a list
+containsword(["word", "Words"], "Word")       // [true, false]
+```
+</Accordion>
+
+<Accordion title="extract(object, key1, key2, ...)">
+Pulls one or more fields out of an object and returns a new object with only those fields.
+
+```js
+extract(file, "ctime", "mtime")
+// => { ctime: file.ctime, mtime: file.mtime }
+
+extract(object("test", 1))     // {} (no keys requested)
+```
+</Accordion>
+
+<Accordion title="sort(list)">
+Returns a new list sorted in ascending order. Sorting is stable and works on strings, numbers, and dates.
+
+```js
+sort(list(3, 2, 1))                // [1, 2, 3]
+sort(list("a", "b", "aa"))         // ["a", "aa", "b"]
+```
+
+You can pass a key function as the second argument:
+
+```js
+sort(file.tasks, (t) => t.due)    // sort tasks by due date
+```
+</Accordion>
+
+<Accordion title="reverse(list)">
+Returns a new list with elements in reverse order.
+
+```js
+reverse(list(1, 2, 3))        // [3, 2, 1]
+reverse(list("a", "b", "c"))  // ["c", "b", "a"]
+```
+</Accordion>
+
+<Accordion title="length(object|array|string)">
+Returns the number of keys in an object, elements in an array, or characters in a string. Returns `0` for `null`.
+
+```js
+length([])                              // 0
+length([1, 2, 3])                       // 3
+length(object("hello", 1, "bye", 2))   // 2
+length("hello")                         // 5
+```
+</Accordion>
+
+<Accordion title="nonnull(array)">
+Returns a new array with all `null` values removed.
+
+```js
+nonnull([])                  // []
+nonnull([null, false])       // [false]
+nonnull([1, 2, 3])           // [1, 2, 3]
+nonnull([null, 1, null, 2])  // [1, 2]
+```
+
+Commonly used before `sum()` or `average()` to avoid null propagation.
+</Accordion>
+
+<Accordion title="firstvalue(array)">
+Returns the first non-null value from an array. Useful for finding the first defined field across task children.
+
+```js
+firstvalue([null, 1, 2])              // 1
+firstvalue(children.myField)          // first non-null value of myField across children
+```
+</Accordion>
+
+<Accordion title="unique(array)">
+Returns a new array with duplicate values removed, preserving the first occurrence.
+
+```js
+unique([1, 3, 7, 3, 1])    // [1, 3, 7]
+```
+</Accordion>
+
+<Accordion title="all(array) / all(array, predicate)">
+Returns `true` if every element of the array is truthy. With a predicate, returns `true` if every element satisfies it.
+
+You can also pass multiple arguments directly instead of an array.
+
+```js
+all([1, 2, 3])                            // true
+all([true, false])                        // false
+all(true, true, true)                     // true
+
+all([1, 2, 3], (x) => x > 0)             // true
+all([1, 2, 3], (x) => x > 1)             // false
+```
+</Accordion>
+
+<Accordion title="any(array) / any(array, predicate)">
+Returns `true` if at least one element of the array is truthy. With a predicate, returns `true` if any element satisfies it.
+
+```js
+any(list(1, 2, 3))                        // true
+any(list(false, false, false))            // false
+any(true, false)                          // true
+
+any(list(1, 2, 3), (x) => x > 2)         // true
+any(list(1, 2, 3), (x) => x = 0)         // false
+```
+</Accordion>
+
+<Accordion title="none(array) / none(array, predicate)">
+Returns `true` if no elements of the array are truthy. With a predicate, returns `true` if no element satisfies it.
+
+```js
+none([])                                  // true
+none([false, false])                      // true
+none([false, true])                       // false
+
+none([1, 2, 3], (x) => x = 0)            // true
+none(["Apple", "Pi"], (x) => startswith(x, "A"))  // false
+```
+</Accordion>
+
+<Accordion title="join(array, [delimiter])">
+Joins array elements into a single string. The default delimiter is `", "`.
+
+```js
+join(list(1, 2, 3))            // "1, 2, 3"
+join(list(1, 2, 3), " | ")     // "1 | 2 | 3"
+join(list())                   // ""
+join(6)                        // "6"
+```
+</Accordion>
+
+<Accordion title="filter(array, predicate)">
+Returns a new array containing only elements for which the predicate returns `true`.
+
+```js
+filter([1, 2, 3], (x) => x >= 2)
+// => [2, 3]
+
+filter(["yes", "no", "yep"], (x) => startswith(x, "y"))
+// => ["yes", "yep"]
+```
+</Accordion>
+
+<Accordion title="map(array, function)">
+Applies a function to each element and returns a new array of the results.
+
+```js
+map([1, 2, 3], (x) => x + 2)
+// => [3, 4, 5]
+
+map(["yes", "no"], (x) => x + "?")
+// => ["yes?", "no?"]
+```
+</Accordion>
+
+<Accordion title="flat(array, [depth])">
+Flattens nested arrays by the given depth (default: 1).
+
+```js
+flat([1, 2, [3, 4], 5])
+// => [1, 2, 3, 4, 5]
+
+flat([1, [2, [3, [4]]]], 2)
+// => [1, 2, 3, [4]]
+
+// Flatten all outlinks after GROUP BY
+flat(rows.file.outlinks)
+```
+</Accordion>
+
+<Accordion title="slice(array, [start, [end]])">
+Returns a portion of an array from `start` to `end` (exclusive). Negative indices count from the end.
+
+```js
+slice([1, 2, 3, 4, 5], 3)            // [4, 5]
+slice(["ant", "bee", "cat"], 0, 2)   // ["ant", "bee"]
+slice([1, 2, 3, 4, 5], -2)           // [4, 5]
+slice(someArray)                      // shallow copy
+```
+</Accordion>
+
+</AccordionGroup>
+
+---
+
+## String
+
+<AccordionGroup>
+
+<Accordion title="regextest(pattern, string)">
+Returns `true` if the regex pattern matches anywhere in the string. Uses the JavaScript regex engine.
+
+```js
+regextest("\\w+", "hello")            // true
+regextest("yes|no", "maybe")          // false
+regextest("what", "what's up?")       // true
+```
+</Accordion>
+
+<Accordion title="regexmatch(pattern, string)">
+Returns `true` if the regex pattern matches the *entire* string. Anchors (`^` and `$`) are added automatically.
+
+```js
+regexmatch("\\w+", "hello")           // true
+regexmatch("yes|no", "maybe")         // false
+regexmatch("what", "what's up?")      // false — doesn't match full string
+```
+</Accordion>
+
+<Accordion title="regexreplace(string, pattern, replacement)">
+Replaces all matches of a regex pattern in a string. Supports capture group references like `$1`.
+
+```js
+regexreplace("yes", "[ys]", "a")         // "aea"
+regexreplace("Suite 1000", "\\d+", "-")  // "Suite -"
+```
+</Accordion>
+
+<Accordion title="replace(string, pattern, replacement)">
+Replaces all occurrences of an exact string pattern with the replacement. Not a regex — use `regexreplace()` for pattern matching.
+
+```js
+replace("what", "wh", "h")                              // "hat"
+replace("The big dog and big cat.", "big", "small")      // "The small dog and small cat."
+```
+</Accordion>
+
+<Accordion title="lower(string)">
+Converts a string to lowercase.
+
+```js
+lower("Test")    // "test"
+lower("TEST")    // "test"
+```
+</Accordion>
+
+<Accordion title="upper(string)">
+Converts a string to uppercase.
+
+```js
+upper("Test")    // "TEST"
+upper("test")    // "TEST"
+```
+</Accordion>
+
+<Accordion title="split(string, delimiter, [limit])">
+Splits a string on the given delimiter pattern (interpreted as regex). An optional third argument limits the number of splits. Capture groups in the delimiter are included in the output.
+
+```js
+split("hello world", " ")             // ["hello", "world"]
+split("hello  world", "\\s")          // ["hello", "world"]
+split("a,b,c", ",", 2)               // ["a", "b"]
+split("hello there world", "(t?here)")
+// => ["hello ", "there", " world"]
+```
+</Accordion>
+
+<Accordion title="startswith(string, prefix)">
+Returns `true` if the string starts with the given prefix.
+
+```js
+startswith("yes", "ye")              // true
+startswith("path/to/file", "path/")  // true
+startswith("yes", "no")             // false
+```
+</Accordion>
+
+<Accordion title="endswith(string, suffix)">
+Returns `true` if the string ends with the given suffix.
+
+```js
+endswith("yes", "es")                    // true
+endswith("path/to/file", "file")         // true
+endswith("yes", "ye")                    // false
+```
+</Accordion>
+
+<Accordion title="substring(string, start, [end])">
+Returns the portion of a string from `start` to `end` (exclusive). If `end` is omitted, returns to the end of the string.
+
+```js
+substring("hello", 0, 2)    // "he"
+substring("hello", 2, 4)    // "ll"
+substring("hello", 2)       // "llo"
+```
+</Accordion>
+
+<Accordion title="truncate(string, length, [suffix])">
+Truncates a string to the given length, including the suffix (default `"..."`). Strings shorter than `length` are returned unchanged.
+
+```js
+truncate("Hello there!", 8)        // "Hello..."
+truncate("Hello there!", 8, "/")   // "Hello t/"
+truncate("Hello there!", 20)       // "Hello there!"
+```
+
+Useful for keeping long titles from overflowing TABLE columns.
+</Accordion>
+
+<Accordion title="padleft(string, length, [padding])">
+Pads a string on the left to the desired length. The default padding character is a space.
+
+```js
+padleft("hello", 7)         // "  hello"
+padleft("yes", 5, "!")      // "!!yes"
+```
+</Accordion>
+
+<Accordion title="padright(string, length, [padding])">
+Pads a string on the right to the desired length. The default padding character is a space.
+
+```js
+padright("hello", 7)        // "hello  "
+padright("yes", 5, "!")     // "yes!!"
+```
+</Accordion>
+
+</AccordionGroup>
+
+---
+
+## Utility
+
+<AccordionGroup>
+
+<Accordion title="default(field, value)">
+Returns `value` if `field` is null; otherwise returns `field`. Useful for providing fallback values.
+
+```js
+default(dateCompleted, "incomplete")
+default(rating, 0)
+```
+
+`default()` is vectorized — it applies element-wise to lists. Use `ldefault()` to treat a list argument as a single value:
+
+```js
+default(list(1, 2, null), 3)     // [1, 2, 3]
+ldefault(list(1, 2, null), 3)    // [1, 2, null]
+```
+</Accordion>
+
+<Accordion title="choice(condition, left, right)">
+A ternary expression: returns `left` if `condition` is truthy, `right` otherwise.
+
+```js
+choice(true, "yes", "no")    // "yes"
+choice(false, "yes", "no")   // "no"
+choice(x > 4, y, z)          // y if x > 4, else z
+```
+</Accordion>
+
+<Accordion title="display(any)">
+Converts a value to a human-readable string, stripping Markdown formatting and rendering links by their display text.
+
+```js
+display("**Hello** World")                        // "Hello World"
+display("[Click here](https://example.com)")       // "Click here"
+display(link("path/to/note.md", "My Note"))       // "My Note"
+display(date("2024-11-18"))                        // "November 18, 2024"
+display(list("a", "b", "c"))                      // "a, b, c"
+```
+</Accordion>
+
+<Accordion title="striptime(date)">
+Removes the time component from a date, keeping only year, month, and day. Useful when comparing dates regardless of time.
+
+```js
+striptime(file.ctime)    // same as file.cday
+striptime(file.mtime)    // same as file.mday
+```
+</Accordion>
+
+<Accordion title="dateformat(date, format)">
+Formats a date as a string using a [Luxon format string](https://moment.github.io/luxon/#/formatting?id=table-of-tokens).
+
+```js
+dateformat(file.ctime, "yyyy-MM-dd")    // "2022-01-05"
+dateformat(file.ctime, "HH:mm:ss")     // "12:18:04"
+dateformat(date(now), "x")             // Unix timestamp in milliseconds
+dateformat(file.mtime, "ffff")         // "Wednesday, August 6, 2014, 1:07 PM Eastern Daylight Time"
+```
+
+<Warning>
+`dateformat()` returns a string, not a date. You cannot compare its result against a date value directly — format both sides if you need to compare.
+</Warning>
+</Accordion>
+
+<Accordion title="durationformat(duration, format)">
+Formats a duration as a string. Text inside single quotes is passed through literally.
+
+Available tokens: `S` (milliseconds), `s` (seconds), `m` (minutes), `h` (hours), `d` (days), `w` (weeks), `M` (months), `y` (years).
+
+```js
+durationformat(dur("3 days 7 hours 43 seconds"), "ddd'd' hh'h' ss's'")
+// => "003d 07h 43s"
+
+durationformat(dur("365 days 5 hours 49 minutes"), "yyyy ddd hh mm ss")
+// => "0001 000 05 49 00"
+
+durationformat(dur("14d"), "s 'seconds'")
+// => "1209600 seconds"
+```
+</Accordion>
+
+<Accordion title="currencyformat(number, [currency])">
+Formats a number as a currency string using the current locale and the given [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217#List_of_ISO_4217_currency_codes) currency code.
+
+```js
+// In an en_US locale:
+currencyformat(123456.789, "EUR")    // "€123,456.79"
+currencyformat(123456.789, "USD")    // "$123,456.79"
+currencyformat(123456.789, "GBP")    // "£123,456.79"
+```
+</Accordion>
+
+<Accordion title="localtime(date)">
+Converts a date in a fixed timezone to the user's local timezone.
+
+```js
+localtime(file.ctime)    // file creation time in local timezone
+```
+</Accordion>
+
+<Accordion title="hash(seed, [text], [variant])">
+Generates a deterministic numeric hash from the inputs. Use this to produce a stable-but-shuffled sort order, optionally tied to a date or timestamp.
+
+```js
+// Randomize file order, reshuffled each day
+hash(dateformat(date(today), "yyyy-MM-dd"), file.name)
+
+// Unique value per task line (useful in TASK queries)
+hash(dateformat(date(today), "yyyy-MM-dd"), file.name, position.start.line)
+```
+
+```dataview
+TABLE file.name
+SORT hash(dateformat(date(today), "yyyy-MM-dd"), file.name) ASC
+```
+</Accordion>
+
+<Accordion title="meta(link)">
+Returns an object containing the structural properties of a link — rather than the values of the linked page's fields.
+
+| Property | Type | Description |
+|---|---|---|
+| `meta(link).display` | string \| null | Display text of the link, or `null` if unset |
+| `meta(link).embed` | boolean | `true` if the link is an embed (`![[...]]`) |
+| `meta(link).path` | string | File path the link points to |
+| `meta(link).subpath` | string \| null | Heading or block ID, or `null` |
+| `meta(link).type` | string | `"file"`, `"header"`, or `"block"` |
+
+```js
+meta([[My Project#Next Actions]]).subpath    // "Next Actions"
+meta([[My Project#Next Actions]]).type       // "header"
+meta([[My Project#^9bcbe8]]).subpath         // "9bcbe8"
+meta([[My Project#^9bcbe8]]).type            // "block"
+meta([[2021-11-01|My Label]]).display        // "My Label"
+meta([[2021-11-01]]).display                 // null
+```
+
+Use `meta(section).subpath` to filter tasks under a specific heading:
+
+```dataview
+TASK
+WHERE meta(section).subpath = "Next Actions"
+```
+</Accordion>
+
+</AccordionGroup>

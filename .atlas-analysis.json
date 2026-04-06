@@ -1,0 +1,112 @@
+{
+  "projectType": "data-platform",
+  "projectName": "Obsidian Dataview",
+  "projectDescription": "A live index and query engine for Obsidian vaults, providing a SQL-like query language and JavaScript API to filter, sort, and display metadata from Markdown files.",
+  "theme": "maple",
+  "primaryColor": "#7C3AED",
+  "lightColor": "#EDE9FE",
+  "darkColor": "#4C1D95",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "getting-started"
+            ]
+          },
+          {
+            "group": "Annotating Data",
+            "pages": [
+              "annotation/add-metadata",
+              "annotation/types-of-metadata",
+              "annotation/metadata-pages",
+              "annotation/metadata-tasks"
+            ]
+          },
+          {
+            "group": "Querying with DQL",
+            "pages": [
+              "queries/dql-js-inline",
+              "queries/query-types",
+              "queries/data-commands",
+              "queries/sources"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "resources/examples",
+              "resources/faq",
+              "resources/changelog"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "DQL Reference",
+            "pages": [
+              "reference/expressions",
+              "reference/functions",
+              "reference/literals"
+            ]
+          },
+          {
+            "group": "JavaScript API",
+            "pages": [
+              "api/intro",
+              "api/data-array",
+              "api/code-reference",
+              "api/code-examples"
+            ]
+          },
+          {
+            "group": "For Developers",
+            "pages": [
+              "resources/develop-against-dataview"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Dataview Query Language (DQL) — a pipeline-based SQL-like query syntax for filtering, sorting, grouping, and displaying vault data",
+    "Four query output types: LIST, TABLE, TASK, and CALENDAR",
+    "YAML frontmatter and inline field annotation support for adding structured metadata to notes",
+    "DataviewJS — a full JavaScript API for advanced queries using `dv.pages()`, `dv.table()`, `dv.list()`, etc.",
+    "Inline DQL and inline JS expressions embeddable directly in Markdown",
+    "Automatic implicit fields: file name, tags, creation/modification dates, links, tasks, and more",
+    "Live index that auto-updates queries when vault content changes",
+    "CSV file loading and external data support via `dv.io`",
+    "Published TypeScript typings on npm for plugin interoperability"
+  ],
+  "publicApiSurface": [
+    "dv.pages(query?) — returns DataArray of all pages matching a source query",
+    "dv.page(path) — returns metadata object for a single page",
+    "dv.pagePaths(query?) — returns DataArray of file paths matching a source query",
+    "dv.table(headers, rows) — renders a table view",
+    "dv.list(values) — renders a bullet list",
+    "dv.taskList(tasks, groupByFile?) — renders a task list",
+    "dv.header(level, text) — renders a heading",
+    "dv.paragraph(text) — renders a paragraph",
+    "dv.io.csv(path) — loads a CSV file as a DataArray",
+    "dv.io.load(path) — loads raw file content as a string",
+    "dv.array(values) — wraps an array in a DataArray",
+    "dv.current() — returns metadata for the current page",
+    "dv.func — access to all built-in DQL functions",
+    "dv.luxon — re-exported luxon date library",
+    "getAPI(app?) — get the DataviewApi instance from outside a DataviewJS block",
+    "isPluginEnabled(app) — check if Dataview is enabled",
+    "DataviewApi (TypeScript type export)",
+    "DataviewInlineApi (TypeScript type export)",
+    "DataArray<T> (TypeScript type export)",
+    "EXPRESSION / QUERY_LANGUAGE (parser exports)"
+  ]
+}

@@ -1,0 +1,261 @@
+---
+title: "Expressions"
+description: "Everything that produces a value in DQL — fields, literals, operators, and function calls."
+---
+
+An **expression** is any part of a DQL query that resolves to a value. Fields, numbers, dates, arithmetic, comparisons, and function calls are all expressions. Anything that is not a [query type](/queries/query-types) or a [data command](/queries/data-commands) is an expression.
+
+```
+# Literals
+1                    number
+true / false         boolean
+"text"               string
+date(2024-01-15)     date
+dur(3 days)          duration
+[[My Note]]          link
+[1, 2, 3]            list
+{ a: 1, b: 2 }       object
+
+# References
+fieldname            field value
+a.b                  nested field access
+a[expr]              dynamic index access
+f(a, b)              function call
+
+# Arithmetic
+a + b                addition (or string concatenation)
+a - b                subtraction
+a * b                multiplication (or string repetition)
+a / b                division
+a % b                modulo
+
+# Comparison
+a = b                equals
+a != b               not equals
+a < b                less than
+a <= b               less than or equal to
+a > b                greater than
+a >= b               greater than or equal to
+
+# Boolean
+a AND b              logical and
+a OR b               logical or
+!a                   logical not
+
+# Lambdas
+(x) => x * 2         single-argument lambda
+(x, y) => x + y      multi-argument lambda
+```
+
+## Fields as expressions
+
+The simplest expression is a bare field name. Write the name exactly as it appears in your frontmatter, or use Dataview's normalized form (all lowercase, spaces replaced with `-`).
+
+```dataview
+TABLE duedate, status, project-name
+FROM #work
+```
+
+<Note>
+If a field name contains spaces, punctuation, or other special characters, Dataview normalizes it: `"My Field!"` becomes `my-field`, `"Hello World"` becomes `hello-world`. You can always use the normalized name in queries.
+</Note>
+
+### Built-in file fields
+
+Every file exposes a set of implicit fields under the `file` object:
+
+| Field | Type | Description |
+|---|---|---|
+| `file.name` | string | File name without extension |
+| `file.path` | string | Full path including extension |
+| `file.folder` | string | Folder the file is in |
+| `file.link` | link | Link to the file |
+| `file.size` | number | File size in bytes |
+| `file.ctime` | date | Creation time |
+| `file.mtime` | date | Last modified time |
+| `file.cday` | date | Creation date (time stripped) |
+| `file.mday` | date | Last modified date (time stripped) |
+| `file.day` | date | Date parsed from file name (if ISO format) |
+| `file.tags` | list | All tags in the file |
+| `file.etags` | list | Tags including subtag ancestors |
+| `file.inlinks` | list | Pages linking into this file |
+| `file.outlinks` | list | Pages this file links to |
+| `file.aliases` | list | Aliases defined in frontmatter |
+| `file.tasks` | list | All tasks in the file |
+| `file.lists` | list | All list items in the file |
+| `file.frontmatter` | object | Raw frontmatter key-value pairs |
+| `file.starred` | boolean | Whether the file is bookmarked |
+
+## Arithmetic
+
+Use standard math operators to compute values from fields.
+
+```dataview
+TABLE
+  start,
+  end,
+  (end - start) - dur(8 h) AS "Overtime"
+FROM #work
+```
+
+```dataview
+TABLE hours / 24 AS "Days", cost * rate AS "Total"
+FROM "Projects"
+```
+
+Operator precedence follows standard math rules: `*`, `/`, `%` bind tighter than `+` and `-`. Use parentheses to control evaluation order.
+
+### String operations
+
+The `+` operator concatenates strings. The `*` operator repeats a string a number of times.
+
+```dataview
+TABLE "Status: " + status AS "Label"
+FROM #projects
+```
+
+```
+"⭐" * 3 = "⭐⭐⭐"
+"ha" * 3 = "hahaha"
+```
+
+### Date arithmetic
+
+Adding or subtracting a duration from a date produces a new date. Subtracting two dates produces a duration.
+
+```dataview
+TABLE
+  due,
+  due - date(today) AS "Days remaining"
+WHERE due >= date(today)
+```
+
+```
+date(2024-06-01) + dur(2 weeks)  => date 2 weeks later
+date(today) - file.cday          => duration since file was created
+```
+
+## Comparisons
+
+Comparison operators evaluate to `true` or `false`. They are most useful in `WHERE` clauses.
+
+```dataview
+LIST
+FROM "Books"
+WHERE rating >= 4
+```
+
+```dataview
+TASK
+WHERE !completed AND due <= date(today)
+```
+
+<Warning>
+Comparing values of different types can produce unexpected results. For example, `null <= date(today)` evaluates to `true`, so a task with no due date would be included. Use `typeof(due) = "date"` or check for truthiness with `WHERE due AND due <= date(today)` to guard against this.
+</Warning>
+
+## Boolean operators
+
+Combine conditions with `AND`, `OR`, and `!` (not). `AND` binds more tightly than `OR`.
+
+```dataview
+LIST
+FROM #project
+WHERE status = "active" AND priority > 2
+```
+
+```dataview
+LIST
+WHERE !completed OR (due AND due > date(today))
+```
+
+## List and object indexing
+
+Access elements in a list by index (0-based):
+
+```dataview
+TABLE aliases[0] AS "Primary alias"
+```
+
+Access fields inside an object using dot notation or bracket notation:
+
+```dataview
+TABLE episode_metadata.next AS "Next episode"
+```
+
+```dataview
+TABLE episode_metadata["previous"] AS "Previous episode"
+```
+
+Bracket notation is required when the key matches a DQL keyword. For example, if your frontmatter has a field called `where`, reference it as `row["where"]`.
+
+```
+[[My Note]].duedate    value of 'duedate' from the page 'My Note'
+list(1, 2, 3)[0]       = 1
+{ a: 10 }["a"]         = 10
+```
+
+<Note>
+If `Class:: [[Math]]` is a field containing a link, write `Class.timetable` to access the timetable field from the *linked page*. Writing `[[Class]].timetable` would look up the literal page named "Class" instead.
+</Note>
+
+## Function calls
+
+Functions let you transform and inspect values. They take the form `functionname(arg1, arg2, ...)`. Arguments can be any expression.
+
+```dataview
+LIST
+WHERE contains(file.name, "WIP")
+```
+
+```dataview
+TABLE lower(file.name) AS "Normalized title"
+```
+
+See the [functions reference](/reference/functions) for the complete list of built-in functions.
+
+## Lambdas
+
+Lambdas are inline functions used as arguments to higher-order functions like `map()`, `filter()`, and `sort()`.
+
+```
+(x) => x.field                 return a field from x
+(x, y) => x + y                sum two values
+(x) => x > 0                   predicate: is x positive?
+(value) => length(value) = 4   predicate: is value exactly 4 long?
+```
+
+```dataview
+CALENDAR file.day
+FLATTEN all(map(file.tasks, (t) => t.completed)) AS "allDone"
+WHERE !allDone
+```
+
+## Type-specific behavior
+
+Different types respond differently to the same operators.
+
+### Dates
+
+Date fields expose sub-fields via dot notation:
+
+```
+file.ctime.year       year number
+file.ctime.month      month number (1–12)
+file.ctime.day        day of month
+file.ctime.weekyear   ISO week year
+file.ctime.week       ISO week number
+file.ctime.hour       hour (0–23)
+file.ctime.minute     minute
+file.ctime.second     second
+```
+
+### Links
+
+Index through a link to read fields from the linked page:
+
+```
+[[Assignment Math]].duedate    reads duedate from "Assignment Math"
+```
+
+See [literals](/reference/literals) for all supported literal value types.

@@ -1,0 +1,382 @@
+---
+title: "Code examples"
+description: "Self-contained DataviewJS examples covering filtering, tables, task lists, grouping, CSV loading, custom HTML, reusable views, dates, and DQL function calls."
+---
+
+Each example below is self-contained and ready to paste into a `dataviewjs` block. Adjust field names and tags to match your vault.
+
+---
+
+## 1. Simple page listing with filtering
+
+List all notes tagged `#project` whose `status` field is `"active"`, sorted alphabetically by name.
+
+```dataviewjs
+dv.list(
+  dv.pages("#project")
+    .where(p => p.status === "active")
+    .sort(p => p.file.name)
+    .file.link
+)
+```
+
+To show the count alongside the list:
+
+```dataviewjs
+const active = dv.pages("#project").where(p => p.status === "active");
+dv.paragraph(`Active projects: ${active.length}`);
+dv.list(active.sort(p => p.file.name).file.link);
+```
+
+---
+
+## 2. Table with computed columns
+
+Render a book table with a computed "days since read" column derived from the `date-read` frontmatter field.
+
+```dataviewjs
+const now = dv.luxon.DateTime.now();
+
+dv.table(
+  ["Book", "Rating", "Genre", "Days since read"],
+  dv.pages("#book")
+    .where(b => b.rating !== undefined)
+    .sort(b => b.rating, "desc")
+    .map(b => {
+      const readDate = dv.date(b["date-read"]);
+      const daysSince = readDate
+        ? Math.floor(now.diff(readDate, "days").days)
+        : "—";
+      return [b.file.link, b.rating, b.genre ?? "Unknown", daysSince];
+    })
+);
+```
+
+---
+
+## 3. Task list aggregation
+
+Show all incomplete tasks from pages tagged `#project`, grouped by their origin file. Includes a summary paragraph with the total count.
+
+```dataviewjs
+const tasks = dv.pages("#project").file.tasks.where(t => !t.completed);
+dv.paragraph(`**${tasks.length} open tasks** across project notes.`);
+dv.taskList(tasks);
+```
+
+To render all tasks in a flat list without grouping by file:
+
+```dataviewjs
+dv.taskList(
+  dv.pages("#project").file.tasks.where(t => !t.completed),
+  false  // disable group-by-file
+)
+```
+
+---
+
+## 4. Grouping pages by a field with section headers
+
+Group books by genre and render a heading and sorted table for each group.
+
+```dataviewjs
+for (const group of dv.pages("#book").groupBy(b => b.genre ?? "Uncategorized")) {
+  dv.header(3, group.key);
+  dv.table(
+    ["Title", "Author", "Rating"],
+    group.rows
+      .sort(b => b.rating, "desc")
+      .map(b => [b.file.link, b.author, b.rating])
+  );
+}
+```
+
+For two-level grouping (genre → author):
+
+```dataviewjs
+for (const genreGroup of dv.pages("#book").groupBy(b => b.genre ?? "Uncategorized")) {
+  dv.header(2, genreGroup.key);
+  for (const authorGroup of genreGroup.rows.groupBy(b => b.author ?? "Unknown")) {
+    dv.header(4, authorGroup.key);
+    dv.list(authorGroup.rows.sort(b => b.file.name).file.link);
+  }
+}
+```
+
+---
+
+## 5. Loading external data with `dv.io.csv()`
+
+Load a CSV file from the vault and render it as a table. The CSV must have a header row.
+
+```dataviewjs
+const rows = await dv.io.csv("data/reading-list.csv");
+
+if (!rows || rows.length === 0) {
+  dv.paragraph("No data found in reading-list.csv.");
+} else {
+  // Use the first row's keys as headers
+  const headers = Object.keys(rows[0]);
+  dv.table(headers, rows.map(r => Object.values(r)));
+}
+```
+
+Filtering CSV rows before rendering:
+
+```dataviewjs
+const rows = await dv.io.csv("data/expenses.csv");
+
+const highExpenses = rows.where(r => Number(r.amount) > 100);
+dv.paragraph(`Expenses over $100: ${highExpenses.length}`);
+dv.table(
+  ["Date", "Category", "Amount"],
+  highExpenses
+    .sort(r => Number(r.amount), "desc")
+    .map(r => [r.date, r.category, `$${r.amount}`])
+);
+```
+
+---
+
+## 6. Dynamic header rendering with computed values
+
+Build a dashboard header showing vault statistics.
+
+```dataviewjs
+const allPages   = dv.pages();
+const books      = dv.pages("#book");
+const projects   = dv.pages("#project");
+const openTasks  = dv.pages().file.tasks.where(t => !t.completed);
+
+dv.header(1, "Vault dashboard");
+dv.table(
+  ["Metric", "Count"],
+  [
+    ["Total notes",     allPages.length],
+    ["Books",           books.length],
+    ["Active projects", projects.where(p => p.status === "active").length],
+    ["Open tasks",      openTasks.length],
+  ]
+);
+```
+
+---
+
+## 7. Rendering a custom HTML element with `dv.el()`
+
+Use `dv.el()` to produce HTML elements that standard Markdown cannot express.
+
+```dataviewjs
+// Render a highlighted callout box
+dv.el("blockquote", "⚠ Review due this week!", {
+  cls: "dataview callout",
+  attr: { style: "border-left: 4px solid orange; padding: 0.5em 1em;" }
+});
+```
+
+Render a bold summary line followed by a code snippet:
+
+```dataviewjs
+const count = dv.pages("#daily").length;
+dv.el("b", `Daily notes: ${count}`);
+dv.el("code", `dv.pages("#daily").length => ${count}`);
+```
+
+Collect all overdue notes and highlight each one:
+
+```dataviewjs
+const now = dv.luxon.DateTime.now();
+const overdue = dv.pages("#task").where(p => {
+  const due = dv.date(p.due);
+  return due && due < now;
+});
+
+for (const page of overdue) {
+  dv.el("p", page.file.link, { cls: "dataview overdue-item" });
+}
+```
+
+---
+
+## 8. Using `dv.view()` for reusable scripts
+
+Store a view script in your vault and call it from multiple notes to avoid duplicating code.
+
+**`scripts/book-table.js`** (saved in your vault):
+
+```javascript
+// Available variables: dv (the API), input (passed from dv.view())
+const { tag = "#book", limit = 20, sortField = "rating" } = input ?? {};
+
+dv.header(3, `Books (${tag})`);
+dv.table(
+  ["Title", "Author", sortField],
+  dv.pages(tag)
+    .sort(b => b[sortField], "desc")
+    .limit(limit)
+    .map(b => [b.file.link, b.author, b[sortField]])
+);
+```
+
+**Calling the view from any note:**
+
+```dataviewjs
+await dv.view("scripts/book-table", { tag: "#book", limit: 5, sortField: "rating" });
+```
+
+```dataviewjs
+// Reuse the same script for a different tag
+await dv.view("scripts/book-table", { tag: "#article", limit: 10, sortField: "date" });
+```
+
+<Note>
+`dv.view()` looks for `scripts/book-table.js` first, then `scripts/book-table/view.js`. Paths starting with `.` (like `.scripts/`) are not supported.
+</Note>
+
+---
+
+## 9. Working with dates using `dv.luxon`
+
+`dv.luxon` exposes the full [Luxon](https://moment.github.io/luxon/) library. Use it for date arithmetic, formatting, and comparisons.
+
+```dataviewjs
+const now = dv.luxon.DateTime.now();
+const oneWeekAgo = now.minus({ weeks: 1 });
+
+// Notes modified in the last 7 days
+const recent = dv.pages()
+  .where(p => p.file.mtime >= oneWeekAgo)
+  .sort(p => p.file.mtime, "desc");
+
+dv.header(3, "Recently modified");
+dv.table(
+  ["File", "Modified"],
+  recent.map(p => [
+    p.file.link,
+    p.file.mtime.toFormat("yyyy-MM-dd HH:mm")
+  ])
+);
+```
+
+Calculate time between dates:
+
+```dataviewjs
+const books = dv.pages("#book").where(b => b["date-read"] && b["date-started"]);
+
+dv.table(
+  ["Book", "Started", "Finished", "Days to read"],
+  books.map(b => {
+    const started  = dv.date(b["date-started"]);
+    const finished = dv.date(b["date-read"]);
+    const days = started && finished
+      ? Math.ceil(finished.diff(started, "days").days)
+      : "—";
+    return [b.file.link, b["date-started"], b["date-read"], days];
+  })
+);
+```
+
+Find notes due within the next 3 days:
+
+```dataviewjs
+const now   = dv.luxon.DateTime.now();
+const limit = now.plus({ days: 3 });
+
+dv.list(
+  dv.pages("#task")
+    .where(p => {
+      const due = dv.date(p.due);
+      return due && due >= now && due <= limit;
+    })
+    .sort(p => dv.date(p.due))
+    .map(p => `${p.file.link} — due ${p.due}`)
+);
+```
+
+---
+
+## 10. Calling DQL functions via `dv.func`
+
+`dv.func` exposes every built-in Dataview function so you can call them directly in JavaScript.
+
+```dataviewjs
+// String functions
+dv.paragraph(dv.func.upper("hello world"));   // "HELLO WORLD"
+dv.paragraph(dv.func.lower("Hello World"));   // "hello world"
+
+// List manipulation
+const tags = dv.pages("#book").file.tags.array();
+dv.paragraph(`Unique tags: ${dv.func.length(dv.func.unique(tags))}`);
+```
+
+Format dates with `dateformat`:
+
+```dataviewjs
+dv.table(
+  ["File", "Created (formatted)"],
+  dv.pages("#journal")
+    .sort(p => p.file.ctime, "desc")
+    .limit(10)
+    .map(p => [
+      p.file.link,
+      dv.func.dateformat(p.file.ctime, "MMMM d, yyyy")
+    ])
+);
+```
+
+Filter using `regexmatch`:
+
+```dataviewjs
+// Pages whose name matches a date pattern YYYY-MM-DD
+const dailyNotes = dv.pages()
+  .where(p => dv.func.regexmatch("\\d{4}-\\d{2}-\\d{2}", p.file.name));
+
+dv.paragraph(`Daily notes found: ${dailyNotes.length}`);
+dv.list(dailyNotes.sort(p => p.file.name, "desc").limit(7).file.link);
+```
+
+Check containment:
+
+```dataviewjs
+// Books that contain "sci-fi" anywhere in their genre field
+dv.list(
+  dv.pages("#book")
+    .where(b => b.genre && dv.func.contains(dv.func.lower(b.genre), "sci-fi"))
+    .file.link
+);
+```
+
+---
+
+## 11. Traversing all linked pages (graph walk)
+
+Find all pages directly or indirectly linked to the current note using a depth-first search.
+
+```dataviewjs
+const startPath = dv.current().file.path;
+const visited   = new Set();
+const stack     = [startPath];
+
+while (stack.length > 0) {
+  const path = stack.pop();
+  const page = dv.page(path);
+  if (!page) continue;
+
+  for (const link of page.file.inlinks.concat(page.file.outlinks).array()) {
+    if (!visited.has(link.path)) {
+      visited.add(link.path);
+      stack.push(link.path);
+    }
+  }
+}
+
+const connected = dv.array(Array.from(visited)).map(p => dv.page(p));
+
+dv.paragraph(`Found ${connected.length} connected pages.`);
+dv.table(
+  ["Page", "Tags"],
+  connected
+    .sort(p => p.file.name)
+    .map(p => [p.file.link, p.file.tags.join(", ")])
+);
+```

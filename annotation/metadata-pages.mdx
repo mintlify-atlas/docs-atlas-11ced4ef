@@ -1,0 +1,205 @@
+---
+title: "Metadata on pages"
+description: "All implicit fields Dataview automatically exposes for every Markdown page, including file name, path, dates, tags, links, tasks, and more."
+---
+
+Every Markdown note in your vault has a set of fields that Dataview provides automatically — no frontmatter or inline fields required. These **implicit fields** are organized under the `file` object and cover the most commonly needed per-file information.
+
+You can combine implicit fields with your own [frontmatter](/annotation/add-metadata#frontmatter) or [inline fields](/annotation/add-metadata#inline-fields) in any query.
+
+## All implicit page fields
+
+<AccordionGroup>
+  <Accordion title="Identity fields">
+    | Field | Type | Description |
+    |---|---|---|
+    | `file.name` | Text | The filename as it appears in the Obsidian sidebar, without the `.md` extension. |
+    | `file.folder` | Text | The path to the folder containing this file. |
+    | `file.path` | Text | The full vault-relative path, including filename and extension. |
+    | `file.ext` | Text | The file extension. Almost always `md`. |
+    | `file.link` | Link | A wiki-link to this file, usable anywhere a link is expected. |
+  </Accordion>
+
+  <Accordion title="Size and timestamps">
+    | Field | Type | Description |
+    |---|---|---|
+    | `file.size` | Number | File size in bytes. |
+    | `file.ctime` | Date with time | The datetime the file was created. |
+    | `file.cday` | Date | The date the file was created, with time stripped. |
+    | `file.mtime` | Date with time | The datetime the file was last modified. |
+    | `file.mday` | Date | The date the file was last modified, with time stripped. |
+    | `file.day` | Date | Only available if the filename contains a date in `yyyy-mm-dd` or `yyyymmdd` format, or if the file has a `Date` field. |
+  </Accordion>
+
+  <Accordion title="Tags">
+    | Field | Type | Description |
+    |---|---|---|
+    | `file.tags` | List | All tags, with subtags broken down by level. `#Tag/1/A` becomes `[#Tag, #Tag/1, #Tag/1/A]`. |
+    | `file.etags` | List | All explicit tags, without subtag breakdown. `#Tag/1/A` is stored as just `[#Tag/1/A]`. |
+  </Accordion>
+
+  <Accordion title="Links">
+    | Field | Type | Description |
+    |---|---|---|
+    | `file.outlinks` | List | All outgoing links from this file — every `[[page]]` the file contains. |
+    | `file.inlinks` | List | All incoming links to this file — every other file that links here. |
+    | `file.aliases` | List | All aliases defined in the file's YAML frontmatter `aliases` key. |
+  </Accordion>
+
+  <Accordion title="Tasks and lists">
+    | Field | Type | Description |
+    |---|---|---|
+    | `file.tasks` | List | All tasks (`- [ ] ...`) in the file. Each element has the fields described in [metadata on tasks](/annotation/metadata-tasks). |
+    | `file.lists` | List | All list items in the file, including tasks. Useful for querying non-task bullet points. |
+  </Accordion>
+
+  <Accordion title="Other">
+    | Field | Type | Description |
+    |---|---|---|
+    | `file.frontmatter` | List | The raw frontmatter as a list of `key \| value` text pairs. Useful for checking raw frontmatter values or dynamically listing frontmatter keys before type coercion. |
+    | `file.starred` | Boolean | `true` if this file has been bookmarked via Obsidian's Bookmarks core plugin. |
+  </Accordion>
+</AccordionGroup>
+
+## Field details and query examples
+
+### file.name and file.path
+
+`file.name` is the bare filename; `file.path` includes the full folder path and extension.
+
+```dataview
+TABLE file.name, file.path
+FROM "Projects"
+```
+
+Use `file.name` when you want human-readable titles; use `file.path` when you need to uniquely identify a file or construct source filters.
+
+### file.link
+
+`file.link` is the clickable link for each result row. It is used implicitly as the first column in TABLE queries. You can also use it explicitly in LIST output:
+
+```dataview
+LIST file.link
+FROM #reference
+```
+
+### file.size
+
+Returns the file's size in bytes. Use it to find unusually large or empty notes:
+
+```dataview
+TABLE file.size
+FROM "Notes"
+WHERE file.size < 100
+SORT file.size ASC
+```
+
+### file.ctime and file.mtime
+
+Both fields are date-with-time values. Use `.cday` and `.mday` if you only care about the date without a time component.
+
+```dataview
+TABLE file.ctime, file.mtime
+FROM "Journal"
+SORT file.mtime DESC
+LIMIT 10
+```
+
+Filter by modification recency using date arithmetic:
+
+```dataview
+LIST
+FROM "Notes"
+WHERE file.mtime >= date(now) - dur(7 days)
+```
+
+### file.day
+
+`file.day` is only populated when the filename encodes a date, making it ideal for daily note vaults:
+
+```dataview
+TABLE file.day
+FROM "Daily Notes"
+WHERE file.day.month = date(now).month
+SORT file.day DESC
+```
+
+### file.tags and file.etags
+
+`file.tags` breaks subtags down to each level; `file.etags` stores only the full, exact tag.
+
+```dataview
+TABLE file.etags
+FROM #project
+WHERE contains(file.tags, "#project/active")
+```
+
+Use `file.etags` when you want to display what was actually written. Use `file.tags` when you need to match a parent tag and have all subtags match too.
+
+### file.inlinks and file.outlinks
+
+`file.outlinks` lists every page this note links to. `file.inlinks` lists every page that links to this note.
+
+```dataview
+TABLE length(file.inlinks) AS "Linked from"
+FROM "Concepts"
+SORT length(file.inlinks) DESC
+LIMIT 5
+```
+
+Find orphaned notes with no incoming links:
+
+```dataview
+LIST
+FROM "Notes"
+WHERE length(file.inlinks) = 0
+```
+
+### file.tasks and file.lists
+
+`file.tasks` contains all checkbox items in the file; `file.lists` includes tasks and plain list items.
+
+```dataview
+LIST
+WHERE any(file.tasks, (t) => !t.fullyCompleted)
+```
+
+In a TASK query, task fields are directly accessible — no `file.tasks` traversal needed. See [metadata on tasks](/annotation/metadata-tasks) for the complete field reference.
+
+### file.starred
+
+```dataview
+LIST
+WHERE file.starred
+```
+
+Requires the **Bookmarks** core plugin to be enabled in Obsidian.
+
+## A complete example
+
+Consider a note `Movies/Movie X.md`:
+
+```markdown
+---
+genre: "action"
+reviewed: false
+---
+# Movie X
+#movies
+
+**Thoughts**:: It was decent.
+**Rating**:: 6
+
+[mood:: okay] | [length:: 2 hours]
+```
+
+In addition to the user-defined fields (`genre`, `reviewed`, `Thoughts`, `Rating`, `mood`, `length`), this note has all `file.*` fields available. The following query uses a mix of both:
+
+```dataview
+TABLE file.ctime, length, rating, reviewed
+FROM #movies
+```
+
+<Tip>
+  When building TABLE queries, you do not need to include `file.link` — it is always the first column. Add other `file.*` fields alongside your own fields freely.
+</Tip>

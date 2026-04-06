@@ -1,0 +1,341 @@
+---
+title: "Query types"
+description: "The four DQL query types — LIST, TABLE, TASK, and CALENDAR — and how to use each one."
+---
+
+The **query type** is the first and only mandatory part of every DQL query. It determines the output format and which level of data the query operates on.
+
+| Query type | Output | Operates on |
+|---|---|---|
+| `LIST` | Bullet list of file links or group keys | Pages |
+| `TABLE` | Table with named columns | Pages |
+| `TASK` | Interactive checkbox list | Tasks |
+| `CALENDAR` | Monthly calendar with dots | Pages |
+
+You can combine any query type with all available [data commands](/queries/data-commands) to filter, sort, group, or limit results.
+
+---
+
+## LIST
+
+`LIST` renders a bullet-point list of matching pages. You can optionally display **one additional field or expression** alongside each file link.
+
+### Basic list
+
+The simplest `LIST` query outputs every file in your vault:
+
+```dataview
+LIST
+```
+
+Use [data commands](/queries/data-commands) to narrow the result:
+
+```dataview
+LIST
+FROM #games/mobas OR #games/crpg
+```
+
+**Output:**
+- League of Legends
+- Pillars of Eternity 2
+
+### Adding a single field
+
+Specify one field or expression immediately after `LIST` and before any data commands:
+
+```dataview
+LIST file.folder
+FROM #book
+```
+
+**Output:**
+- *Dune*: Literature/SciFi
+- *Thinking, Fast and Slow*: Literature/Nonfiction
+
+You can only provide **one** additional value, but that value can be a computed expression that combines multiple fields:
+
+```dataview
+LIST "Path: " + file.folder + " (created " + file.cday + ")"
+FROM "Games"
+```
+
+**Output:**
+- *League of Legends*: Path: Games (created May 13, 2021)
+- *Stardew Valley*: Path: Games/finished (created April 04, 2021)
+
+### LIST WITHOUT ID
+
+`LIST WITHOUT ID` suppresses the file link or group key, showing only the additional value. This is useful when you want to output a computed string and the file link would be redundant:
+
+```dataview
+LIST WITHOUT ID type
+FROM #projects
+```
+
+**Output:**
+- active
+- active
+- completed
+- on-hold
+
+Combine with `GROUP BY` for summary lines:
+
+```dataview
+LIST WITHOUT ID length(rows) + " pages of type " + key
+GROUP BY type
+```
+
+**Output:**
+- 3 pages of type game
+- 1 pages of type recipe
+- 1 pages of type knowledge
+
+### Grouped LIST
+
+`LIST` combined with `GROUP BY` shows the group key as the bullet item. Add `rows.file.link` as the additional field to also show the files under each group:
+
+```dataview
+LIST rows.file.link
+FROM #book
+GROUP BY genre
+```
+
+**Output:**
+- fiction:
+  - *Dune*
+  - *Project Hail Mary*
+- nonfiction:
+  - *Thinking, Fast and Slow*
+
+---
+
+## TABLE
+
+`TABLE` renders a tabular view. You specify zero or more columns as a comma-separated list of fields or expressions. Each column can be given a custom header with `AS "Header Name"`.
+
+### Basic table
+
+```dataview
+TABLE
+FROM #games
+```
+
+This outputs a single "File" column with every matching page. The file column always appears first and shows a count by default.
+
+<Tip>
+  You can rename the default first-column header globally in **Settings → Dataview → Table Settings → Primary Column Name**, or per-query using `TABLE WITHOUT ID` (see below).
+</Tip>
+
+### Multiple columns
+
+```dataview
+TABLE started, file.folder, file.etags
+FROM #games
+```
+
+| File | started | file.folder | file.etags |
+|---|---|---|---|
+| League of Legends | May 16, 2021 | Games | #games/moba |
+| Pillars of Eternity 2 | April 21, 2022 | Games | #games/crpg |
+| Stardew Valley | April 04, 2021 | Games/finished | #games/simulation |
+
+### Custom column headers
+
+Use `AS "Header"` to rename any column. Wrap multi-word headers in double quotes:
+
+```dataview
+TABLE
+  started AS "Start Date",
+  file.folder AS "Path",
+  file.etags AS "File Tags"
+FROM #games
+```
+
+### Computed column values
+
+Columns can contain any [expression](/reference/expressions) or [function](/reference/functions) call:
+
+```dataview
+TABLE
+  default(finished, date(today)) - started AS "Played for",
+  file.folder AS "Path",
+  file.etags AS "File Tags"
+FROM #games
+```
+
+| File | Played for | Path | File Tags |
+|---|---|---|---|
+| League of Legends | 1 years, 6 months | Games | #games/moba |
+| Stardew Valley | 4 months, 3 weeks | Games/finished | #games/simulation |
+
+The `default(finished, date(today))` call substitutes today's date when `finished` is not set, so the duration is always defined.
+
+### TABLE WITHOUT ID
+
+`TABLE WITHOUT ID` removes the implicit first column (the file link or group key). This is useful when:
+
+- You are displaying another identifying value instead of the file name.
+- You want to rename the first column for a single query without changing the global setting.
+
+**Replacing the file link with a custom identifier:**
+
+```dataview
+TABLE WITHOUT ID
+  steamid AS "Steam ID",
+  file.etags AS "Tags"
+FROM #games
+```
+
+**Renaming the file link column for this query only:**
+
+```dataview
+TABLE WITHOUT ID
+  file.link AS "Game",
+  file.etags AS "Tags"
+FROM #games
+```
+
+| Game | Tags |
+|---|---|
+| League of Legends | #games/moba |
+| Pillars of Eternity 2 | #games/crpg |
+
+---
+
+## TASK
+
+`TASK` renders an **interactive checkbox list** of tasks collected from across your vault. Unlike `LIST` and `TABLE`, which operate at the page level, `TASK` queries operate at the **task level** — each result is an individual task item, not a page.
+
+This means:
+
+- Data commands like `WHERE` filter on task fields (e.g., `completed`, `due`, `tags`) rather than page fields.
+- [Implicit task fields](/annotation/metadata-tasks) such as `text`, `line`, `completed`, and `due` are available directly.
+- Checking a task inside a Dataview result **marks it complete in the original file**. This is the only Dataview query type that modifies your vault content.
+
+### Basic task list
+
+```dataview
+TASK
+```
+
+Returns all tasks (complete and incomplete) from every file in your vault.
+
+### Filtering tasks
+
+```dataview
+TASK
+WHERE !completed AND contains(tags, "#shopping")
+```
+
+**Output:**
+- [ ] Buy new shoes #shopping
+- [ ] Get new pillows for mom #shopping
+
+```dataview
+TASK
+WHERE !completed AND due <= date(today)
+```
+
+Returns all overdue, incomplete tasks.
+
+### Grouping tasks by source file
+
+A common pattern is grouping incomplete tasks by the file they live in:
+
+```dataview
+TASK
+WHERE !completed
+GROUP BY file.link
+```
+
+**Output:**
+
+**2022-07-30** (2 tasks)
+- [ ] Finish the math assignment
+  - [ ] Read again through chapter 3
+  - [ ] Write a summary of chapters 1–4
+
+**2022-09-21** (2 tasks)
+- [ ] Buy new shoes #shopping
+- [ ] Mail Paul about training schedule
+
+### Child tasks
+
+A task indented under another task is a **child task**. Child tasks belong to their parent and follow specific rules:
+
+- If a parent task matches your query, its children appear in the result **even if the children do not match**.
+- If only a child task matches and its parent does not, the child appears as a standalone result.
+
+```dataview
+TASK
+WHERE !completed
+```
+
+Given these tasks in a file:
+```
+- [ ] Clean up the house
+  - [ ] Kitchen
+  - [x] Living room
+  - [ ] Bedroom [urgent:: true]
+```
+
+The query returns the parent `Clean up the house` and all its children — including the completed `Living room` — because the parent matches.
+
+```dataview
+TASK
+WHERE urgent
+```
+
+Returns only `Bedroom [urgent:: true]` because the child matches and the parent does not.
+
+<Note>
+  Enable **Settings → Dataview → Task Settings → Automatic Task Completion Date** to automatically write a `completion` field to a task when you check it through a Dataview result.
+</Note>
+
+---
+
+## CALENDAR
+
+`CALENDAR` renders a monthly calendar where each matching page appears as a dot on the date from a specified field. It is the **only query type that requires an additional field** — the field must be a [date](/annotation/types-of-metadata) value.
+
+### Basic calendar
+
+```dataview
+CALENDAR file.ctime
+```
+
+Every file in your vault appears as a dot on its creation date.
+
+```dataview
+CALENDAR due
+FROM #assignments
+```
+
+Every note tagged `#assignments` appears on its `due` date.
+
+### Filtering to valid dates
+
+If the date field is missing or contains a non-date value on some pages, those pages are silently omitted. To make this explicit:
+
+```dataview
+CALENDAR due
+WHERE typeof(due) = "date"
+```
+
+This prevents pages with a missing or malformed `due` field from silently disappearing from unexpected reasons.
+
+<Note>
+  `SORT` and `GROUP BY` have no effect on `CALENDAR` output — the calendar layout is determined solely by the date field values. Add them if you want, but they will be ignored.
+</Note>
+
+<AccordionGroup>
+  <Accordion title="Can I show multiple date fields on a CALENDAR?">
+    No. `CALENDAR` accepts exactly one date field. To visualize two date fields, create two separate `CALENDAR` queries in the same note.
+  </Accordion>
+  <Accordion title="Why are some pages missing from my CALENDAR?">
+    Pages are only placed on the calendar if the specified field exists and contains a valid date. Use `WHERE typeof(fieldname) = "date"` to confirm which pages have valid values. Also check that the field name matches exactly, including case.
+  </Accordion>
+  <Accordion title="Can TASK queries use TASK WITHOUT ID?">
+    No. `WITHOUT ID` is only available for `LIST` and `TABLE`. `TASK` does not display a file link column in the same way, so the modifier does not apply.
+  </Accordion>
+</AccordionGroup>

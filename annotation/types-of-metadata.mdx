@@ -1,0 +1,282 @@
+---
+title: "Field types"
+description: "All data types supported by Dataview fields — text, number, boolean, date, duration, link, list, and object — and how each one behaves in queries."
+---
+
+Every Dataview field has a **type** that controls how it is rendered, sorted, and operated on. Dataview infers the type from the value you write — no explicit type declarations are needed.
+
+Understanding types matters when you want to use [functions](/reference/functions) or perform calculations, because specific functions require specific types to work correctly.
+
+<Note>
+  Most of the time you do not need to think about types. Dataview infers them automatically. Type awareness becomes important when you are filtering with comparisons, doing date arithmetic, or using functions like `dateformat()`.
+</Note>
+
+## How types are inferred
+
+Dataview reads the raw string you provide and applies the following rules in order:
+
+1. Matches ISO 8601 date format → **Date**
+2. Matches duration pattern (e.g. `6 hours`) → **Duration**
+3. Is `true` or `false` → **Boolean**
+4. Is a bare number → **Number**
+5. Is an Obsidian wiki-link → **Link**
+6. Is a comma-separated list (inline) or YAML list → **List**
+7. Is a YAML nested map → **Object**
+8. Everything else → **Text**
+
+The same value written in frontmatter versus as an inline field may parse differently depending on quoting and context, as shown in the examples below.
+
+## Text
+
+The default catch-all type. Any value that does not match a more specific type is stored as plain text.
+
+```markdown
+Summary:: This is some normal text.
+Status:: draft
+Author:: Jane Smith
+```
+
+In YAML frontmatter, string values may be quoted or unquoted:
+
+```yaml
+---
+status: draft
+description: "A longer description with special characters: yes"
+---
+```
+
+<Accordion title="Multiline text">
+  Multiline text values are only possible in YAML frontmatter using the pipe operator `|`:
+
+  ```yaml
+  ---
+  poem: |
+    Because I could not stop for Death,
+    He kindly stopped for me;
+    The carriage held but just ourselves
+    And Immortality.
+  author: "[[Emily Dickinson]]"
+  title: "Because I could not stop for Death"
+  ---
+  ```
+
+  For inline fields, a line break ends the value. There is no multiline inline field syntax.
+</Accordion>
+
+## Number
+
+Integer and decimal numbers. Negative values are supported.
+
+```markdown
+Rating:: 8
+Price:: 9.99
+Temperature:: -4
+```
+
+In YAML frontmatter, write numbers **without quotes**. Quoting a number makes it Text:
+
+```yaml
+---
+rating: 8
+price: 9.99
+description: "A nice horror movie"
+---
+```
+
+Numbers support standard comparison operators in queries (`=`, `!=`, `<`, `>`, `<=`, `>=`) and arithmetic expressions.
+
+## Boolean
+
+Exactly two values: `true` or `false`.
+
+```markdown
+Reviewed:: true
+Published:: false
+```
+
+```yaml
+---
+reviewed: true
+published: false
+---
+```
+
+Booleans are useful for simple flag fields. In a query you can filter directly:
+
+```dataview
+LIST
+FROM #article
+WHERE !published
+```
+
+## Date
+
+Any value matching [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601) format is parsed as a date object. The format is `YYYY-MM[-DDTHH:mm:ss.nnn+ZZ]` — everything after the month is optional.
+
+```markdown
+Published:: 2021-04
+Due:: 2021-04-18
+Meeting:: 2021-04-18T14:30:00
+WithTimezone:: 2021-04-18T04:19:35.000+06:30
+```
+
+Date objects expose the following sub-properties for use in queries:
+
+| Property | Description |
+|---|---|
+| `.year` | Full year (e.g. 2024) |
+| `.month` | Month number (1–12) |
+| `.weekyear` | ISO week-based year |
+| `.week` | ISO week number |
+| `.weekday` | Day of the week (1=Monday) |
+| `.day` | Day of the month |
+| `.hour` | Hour (0–23) |
+| `.minute` | Minute |
+| `.second` | Second |
+| `.millisecond` | Millisecond |
+
+For example, find all notes with birthdays this month:
+
+```markdown
+birthday:: 2001-06-11
+```
+
+```dataview
+LIST birthday
+WHERE birthday.month = date(now).month
+```
+
+<Info>
+  Dataview renders date objects in a human-readable format (e.g. `February 26, 2021`). You can adjust the global format in Dataview's settings under **Date Format** and **Date + Time Format**, or override it per-query with [`dateformat()`](/reference/functions).
+</Info>
+
+<Warning>
+  A value like `2021-04-17 18:00` (space instead of `T` before the time) is **not** recognized as a date — it becomes Text. Use `2021-04-17T18:00` to ensure correct parsing.
+</Warning>
+
+## Duration
+
+Duration values represent spans of time. Write them as `<number> <unit>`, with common abbreviations accepted.
+
+```markdown
+Time spent:: 7 hours
+Deadline in:: 16 days
+Short meeting:: 4min
+Combined:: 6hr 7min
+Long project:: 9 years, 8 months, 4 days, 16 hours, 2 minutes
+```
+
+See [literals](/reference/literals) for the complete list of recognized duration units.
+
+<Accordion title="Date + duration arithmetic">
+  Dates and Durations are compatible with each other. You can add a duration to a date to produce a new date:
+
+  ```markdown
+  departure:: 2022-10-07T15:15
+  length-of-travel:: 1 day, 3 hours
+
+  **Arrival**: `= this.departure + this.length-of-travel`
+  ```
+
+  Subtracting two dates produces a duration:
+
+  ```markdown
+  release-date:: 2023-02-14T12:00
+
+  `= this.release-date - date(now)` until release!
+  ```
+</Accordion>
+
+## Link
+
+Obsidian wiki-links written in `[[Page]]` or `[[Page|Display Text]]` format.
+
+```markdown
+Related:: [[A Page]]
+Parent:: [[Some Other Page|See parent]]
+```
+
+<Warning>
+  In YAML frontmatter, links **must be quoted**:
+
+  ```yaml
+  ---
+  parent: "[[parentPage]]"
+  ---
+  ```
+
+  An unquoted link in frontmatter produces invalid YAML that cannot be parsed. Additionally, a quoted frontmatter link is only recognized by Dataview — Obsidian itself does not treat it as a true outgoing link, so it will not appear in graph view or update on rename.
+</Warning>
+
+## List
+
+Multi-value fields. Lists are defined in YAML using standard YAML list syntax, or in inline fields as comma-separated values.
+
+<Tabs>
+  <Tab title="YAML frontmatter">
+    ```yaml
+    ---
+    tags: [fiction, fantasy, recommended]
+    chapters:
+      - Introduction
+      - Part One
+      - Conclusion
+    ---
+    ```
+  </Tab>
+  <Tab title="Inline field">
+    ```markdown
+    Genres:: "fiction", "fantasy", "recommended"
+    ```
+
+    In inline fields, **text values must be quoted** to be recognized as a list. Without quotes, `fiction, fantasy, recommended` is treated as a single Text value.
+
+    Number and link lists do not need quotes:
+
+    ```markdown
+    Scores:: 8, 9, 7
+    References:: [[Page A]], [[Page B]]
+    ```
+  </Tab>
+</Tabs>
+
+<Info>
+  If you use the same metadata key more than once in a note, Dataview collects all values into a list automatically:
+
+  ```markdown
+  grocery:: flour
+  ...
+  grocery:: soap
+  ```
+
+  Querying `grocery` returns `[flour, soap]`.
+</Info>
+
+<Note>
+  The terms **list** and **array** are interchangeable in Dataview. Function documentation may use either term — they refer to the same type.
+</Note>
+
+## Object
+
+Objects are maps of key-value pairs nested under a single parent field. They can only be defined in **YAML frontmatter** using nested YAML syntax.
+
+```yaml
+---
+obj:
+  key1: "Val"
+  key2: 3
+  key3:
+    - "List1"
+    - "List2"
+    - "List3"
+---
+```
+
+Access child values with dot notation in queries:
+
+```dataview
+TABLE obj.key1, obj.key2, obj.key3
+WHERE file = this.file
+```
+
+Objects are also how Dataview exposes implicit page fields: `file.name`, `file.ctime`, `file.tags`, and so on are all properties of the implicit `file` object. See [metadata on pages](/annotation/metadata-pages) for the full list.

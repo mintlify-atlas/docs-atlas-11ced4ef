@@ -1,0 +1,103 @@
+---
+title: "Obsidian Dataview"
+description: "A live index and query engine for your Obsidian vault. Filter, sort, and display your notes as structured data."
+---
+
+Dataview turns your Obsidian vault into a queryable database. Annotate your Markdown notes with metadata — in YAML frontmatter or inline fields — and then query that data using the Dataview Query Language (DQL) or a full JavaScript API, right inside your notes.
+
+Your queries update live as your vault changes. No exports, no external tools — just your notes, queried.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/getting-started">
+    Install Dataview and write your first query in minutes
+  </Card>
+  <Card title="Annotating Data" icon="tag" href="/annotation/add-metadata">
+    Learn how to add metadata to your notes with frontmatter and inline fields
+  </Card>
+  <Card title="Query Language (DQL)" icon="database" href="/queries/dql-js-inline">
+    Filter, sort, group, and display your vault data with DQL
+  </Card>
+  <Card title="JavaScript API" icon="code" href="/api/intro">
+    Build advanced queries and custom views with DataviewJS
+  </Card>
+</CardGroup>
+
+## What you can do with Dataview
+
+<CardGroup cols={2}>
+  <Card title="LIST queries" icon="list" href="/queries/query-types">
+    Output a bullet list of files or grouped results
+  </Card>
+  <Card title="TABLE queries" icon="table" href="/queries/query-types">
+    Display rich tables with multiple metadata columns
+  </Card>
+  <Card title="TASK queries" icon="circle-check" href="/queries/query-types">
+    Aggregate and filter tasks across your entire vault
+  </Card>
+  <Card title="CALENDAR queries" icon="calendar" href="/queries/query-types">
+    Visualize date-tagged pages in a calendar view
+  </Card>
+</CardGroup>
+
+## A quick example
+
+Show all books you read in 2023, sorted by rating:
+
+````markdown
+```dataview
+TABLE author, rating, genre
+FROM #book
+WHERE date(now).year - year-read = 0
+SORT rating DESC
+```
+````
+
+Or in DataviewJS:
+
+````markdown
+```dataviewjs
+for (let group of dv.pages("#book")
+  .where(p => p["year-read"] == 2023)
+  .groupBy(p => p.genre)) {
+    dv.header(3, group.key);
+    dv.table(["Name", "Rating"],
+      group.rows.sort(k => k.rating, 'desc')
+        .map(k => [k.file.link, k.rating]));
+}
+```
+````
+
+<Note>
+  Dataview is designed for **displaying** data, not editing it. Your note content is always left untouched (with the exception of checking tasks through a TASK query).
+</Note>
+
+## How it works
+
+<Steps>
+  <Step title="Annotate your notes">
+    Add metadata to your Markdown files using YAML frontmatter or inline `[key:: value]` fields. Dataview also picks up implicit data like tags, creation dates, and links automatically.
+  </Step>
+  <Step title="Write a query">
+    Open any note and add a `dataview` code block. Write a DQL query — or a `dataviewjs` block for JavaScript — to select, filter, and display the data you want.
+  </Step>
+  <Step title="See live results">
+    Dataview renders the query result inline in your note. As you update your vault, results update automatically — no manual refresh needed.
+  </Step>
+</Steps>
+
+## Reference links
+
+<CardGroup cols={2}>
+  <Card title="DQL expressions" icon="sigma" href="/reference/expressions">
+    All operators, comparisons, and field references
+  </Card>
+  <Card title="Built-in functions" icon="function" href="/reference/functions">
+    Date math, string manipulation, list operations, and more
+  </Card>
+  <Card title="Data types" icon="shapes" href="/annotation/types-of-metadata">
+    Numbers, dates, durations, links, lists, and objects
+  </Card>
+  <Card title="Examples" icon="flask" href="/resources/examples">
+    Real-world query patterns to copy and adapt
+  </Card>
+</CardGroup>
